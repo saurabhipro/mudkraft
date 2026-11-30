@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Cormorant_Garamond, Inter, Caveat, Tiro_Devanagari_Hindi } from "next/font/google";
+import localFont from "next/font/local";
 import type { ReactNode } from "react";
 
 import { FACEBOOK_URL, INSTAGRAM_URL, SALES_EMAIL, SALES_PHONE_DISPLAY } from "@/lib/catalogue";
@@ -10,35 +10,42 @@ import { OG_IMAGE, ORG_ID, SITE_URL, WEBSITE_ID } from "@/lib/seo";
 import { Providers } from "./providers";
 import "./globals.css";
 
-const cormorant = Cormorant_Garamond({
-  subsets: ["latin"],
-  weight: ["300", "400", "500", "600"],
-  style: ["normal", "italic"],
+// The fonts live in the repo (./fonts, from Google Fonts, SIL Open Font License) rather than
+// next/font/google, which downloads them on every build: one failed download failed the deploy.
+const cormorant = localFont({
+  src: [
+    { path: "./fonts/cormorant-garamond-latin.woff2", weight: "300 600", style: "normal" },
+    { path: "./fonts/cormorant-garamond-italic-latin.woff2", weight: "300 600", style: "italic" },
+  ],
   variable: "--font-cormorant",
   display: "swap",
+  fallback: ["Georgia", "serif"],
 });
 
-const inter = Inter({
-  subsets: ["latin"],
-  weight: ["300", "400", "500", "600"],
+const inter = localFont({
+  src: "./fonts/inter-latin.woff2",
+  weight: "300 600",
   variable: "--font-inter",
   display: "swap",
+  fallback: ["system-ui", "sans-serif"],
 });
 
-const caveat = Caveat({
-  subsets: ["latin"],
-  weight: ["400", "600"],
+const caveat = localFont({
+  src: "./fonts/caveat-latin.woff2",
+  weight: "400 600",
   variable: "--font-caveat",
   display: "swap",
+  fallback: ["cursive"],
 });
 
 // Hindi lines on the product stories. Only some pages use it, so it is not preloaded.
-const hindi = Tiro_Devanagari_Hindi({
-  subsets: ["devanagari", "latin"],
+const hindi = localFont({
+  src: "./fonts/tiro-devanagari-hindi-devanagari.woff2",
   weight: "400",
   variable: "--font-tiro-hindi",
   display: "swap",
   preload: false,
+  fallback: ["serif"],
 });
 
 const TITLE = "Mudkraft — Soulful Handcrafted Clay";
