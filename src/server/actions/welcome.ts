@@ -1,21 +1,20 @@
 "use server";
 
-import { unstable_cache } from "next/cache";
 import { headers } from "next/headers";
 import { z } from "zod";
 
 import { toProductView } from "@/lib/product-view";
 
+import { getSession } from "../auth-guard";
 import { BikriupError, bikriup, bikriupEnabled } from "../bikriup";
+import { SIGN_IN_FOR_CODE, memberCode, readShopOffers } from "../offers";
 import { getActiveProducts } from "../store/products";
-import { CACHE_TAGS } from "../store/tags";
 import { sendWhatsApp } from "../whatsapp";
 
 /**
  * The welcome popup: a visitor's name, mobile and email go into Bikriup's customers
  * book (the same one the studio bills from), and they get the shop's welcome code.
- * The offer and the code are picked in Bikriup › Grow › Coupons › Signup popup. Bikriup's
- * welcome.changed webhook drops this cache at once, so the popup never shows a stale offer.
+ * The offer and the code are picked in Bikriup › Grow › Coupons › Website offers (server/offers.ts).
  */
 
 export type WelcomeOffer = {
@@ -25,19 +24,11 @@ export type WelcomeOffer = {
   pieces: Array<{ src: string; cutout: boolean; name: string }>;
 } | null;
 
-const readOffer = unstable_cache(
-  async () =>
-    (await bikriup<{ welcome?: { percent: number; once: boolean } | null }>("/shop")).welcome ??
-    null,
-  ["bikriup-welcome-offer"],
-  { revalidate: 600, tags: [CACHE_TAGS.welcomeOffer] },
-);
-
 /** Whether there is an offer to show; the popup stays away when there is none. */
 export async function getWelcomeOffer(): Promise<WelcomeOffer> {
   if (!bikriupEnabled()) return null;
   try {
-    const offer = await readOffer();
+    const offer = (await readShopOffers()).welcome;
     if (!offer) return null;
     const seen = new Set<string>();
     const pieces: NonNullable<WelcomeOffer>["pieces"] = [];
@@ -49,7 +40,7 @@ export async function getWelcomeOffer(): Promise<WelcomeOffer> {
       pieces.push({ src, cutout: Boolean(p.cutout), name: p.name });
       if (pieces.length === 3) break;
     }
-    return { ...offer, pieces };
+    return { percent: offer.percent, once: offer.once, pieces };
   } catch (error) {
     console.error("[bikriup] welcome offer unavailable:", error);
     return null;
@@ -119,9 +110,28 @@ export async function joinWelcome(input: unknown): Promise<JoinResult> {
   }
 }
 
+/**
+ * The sign-in offer (its own coupon, not the popup's). The code only for a signed-in shopper, whose
+ * checkout applies it by itself; signed out, just the percent, for the "sign in for X% off" popup.
+ * Bikriup allows it once per mobile number and once per email.
+ */
+export async function getMemberOffer(): Promise<{ code: string; percent: number } | null> {
+  if (!bikriupEnabled()) return null;
+  try {
+    const member = (await readShopOffers()).member;
+    if (!member?.code) return null;
+    const signedIn = Boolean(await getSession());
+    return { code: signedIn ? member.code : "", percent: member.percent };
+  } catch (error) {
+    console.error("[bikriup] sign-in offer unavailable:", error);
+    return null;
+  }
+}
+
 const couponSchema = z.object({
   code: z.string().trim().min(1).max(40),
   phone: z.string().max(20).default(""),
+  email: z.string().trim().toLowerCase().max(200).default(""),
   items: z
     .array(
       z.object({
@@ -143,10 +153,17 @@ export async function checkCoupon(input: unknown): Promise<CouponResult> {
   const parsed = couponSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Enter a code." };
   const d = parsed.data;
+  if (d.code.toUpperCase() === (await memberCode()) && !(await getSession()))
+    return { ok: false, error: SIGN_IN_FOR_CODE };
   try {
     const q = await bikriup<{ discount: number; total: number; coupon: string }>("/quote", {
       method: "POST",
-      body: { items: d.items, coupon: d.code, phone: d.phone.replace(/\D/g, "").slice(-10) },
+      body: {
+        items: d.items,
+        coupon: d.code,
+        phone: d.phone.replace(/\D/g, "").slice(-10),
+        email: d.email,
+      },
     });
     return {
       ok: true,

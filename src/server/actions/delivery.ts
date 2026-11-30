@@ -52,6 +52,7 @@ const quoteSchema = z.object({
   pincode: z.string().trim().max(6).default(""),
   coupon: z.string().trim().max(40).default(""),
   phone: z.string().trim().max(20).default(""),
+  email: z.string().trim().toLowerCase().max(200).default(""),
 });
 
 const paise = (rupees: number | undefined) => Math.round((rupees ?? 0) * 100);
@@ -86,7 +87,9 @@ export async function deliveryQuote(input: unknown): Promise<DeliveryQuote> {
       body: {
         items: d.items,
         pincode: /^[1-9]\d{5}$/.test(d.pincode) ? d.pincode : "",
-        ...(d.coupon ? { coupon: d.coupon, phone: d.phone.replace(/\D/g, "").slice(-10) } : {}),
+        ...(d.coupon
+          ? { coupon: d.coupon, phone: d.phone.replace(/\D/g, "").slice(-10), email: d.email }
+          : {}),
       },
     });
     const place = q.place?.state ? { city: q.place.city, state: q.place.state } : null;
