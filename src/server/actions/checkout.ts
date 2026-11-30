@@ -17,6 +17,7 @@ import {
   readOrderToken,
   type BkOrder,
 } from "../bikriup";
+import { SIGN_IN_FOR_CODE, memberCode } from "../offers";
 import { setBikriupGatewayOrder, settleBikriupPayment } from "../bikriup-payments";
 import { db } from "../db";
 import { product } from "../db/schema/catalog";
@@ -115,13 +116,12 @@ const checkoutSchema = z.object({
  * which the visitor can edit freely; every amount below is re-read from the
  * product table. The client's figures are never referenced at all.
  *
- * A signed-in customer is required. /checkout redirects signed-out visitors
- * to /sign-in, but this check is the one that counts: a server action can be
- * called directly. Confirmations always go to the account email.
+ * Guests can order: their confirmations go to the email they typed. A signed-in
+ * customer's always go to the account email, whatever the form sent, and their
+ * address is saved for next time.
  */
 export async function placeOrder(input: unknown): Promise<CheckoutResult> {
   const session = await getSession();
-  if (!session) return { ok: false, error: "Please sign in to place your order." };
 
   const parsed = checkoutSchema.safeParse(input);
   if (!parsed.success) {
@@ -133,7 +133,12 @@ export async function placeOrder(input: unknown): Promise<CheckoutResult> {
     return { ok: false, error: "Please correct the highlighted fields.", fieldErrors };
   }
 
-  const d = { ...parsed.data, email: session.user.email };
+  const d = session ? { ...parsed.data, email: session.user.email } : parsed.data;
+
+  // The sign-in offer is for signed-in customers; Bikriup checks the rest (once per number and email).
+  if (!session && d.coupon && d.coupon.toUpperCase() === (await memberCode())) {
+    return { ok: false, error: SIGN_IN_FOR_CODE };
+  }
 
   // The form only shows COD inside the serviceable region, but that is UX,
   // not enforcement — re-checked here like everything else the client sends.
@@ -155,7 +160,7 @@ export async function placeOrder(input: unknown): Promise<CheckoutResult> {
 
   if (bikriupEnabled()) {
     const result = await placeBikriupOrder(d, requested);
-    if (result.ok) await rememberAddress(session.user.id, d);
+    if (result.ok && session) await rememberAddress(session.user.id, d);
     return result;
   }
 
@@ -246,7 +251,7 @@ export async function placeOrder(input: unknown): Promise<CheckoutResult> {
     db.insert(order).values({
       id: orderId,
       lookupToken,
-      userId: session.user.id,
+      userId: session?.user.id ?? null,
       contactEmail: d.email,
       contactPhone: d.phone,
       shippingName: d.name,
@@ -311,7 +316,7 @@ export async function placeOrder(input: unknown): Promise<CheckoutResult> {
       d.phone,
       orderReceived(d.name, created.orderNumber, totalPaise, lookupToken),
     );
-  await rememberAddress(session.user.id, d);
+  if (session) await rememberAddress(session.user.id, d);
 
   return { ok: true, token: lookupToken, method: d.method };
 }

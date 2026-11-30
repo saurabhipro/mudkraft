@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { signOut } from "@/lib/auth-client";
 import { clearCart, removeItem, syncPrices, syncStock, updateQty, useCart } from "@/lib/cart";
@@ -107,40 +107,80 @@ function courierName(raw: string): string {
 }
 
 const SIGN_IN_HREF = "/sign-in?next=/checkout";
+/** Asked once per visit: "Continue as guest" is an answer, not something to nag about. */
+const ASKED = "mk-checkout-signin-asked";
 
-/** Step 2 for a signed-out shopper: the basket and delivery check stay usable above. */
-function SignInStep() {
+/**
+ * Signed-out shoppers are asked, once, whether they'd like to sign in first. They can say no:
+ * guest checkout works. Signing in keeps their orders together and earns the first-order offer.
+ */
+function SignInPrompt({ percent, onGuest }: { percent: number; onGuest: () => void }) {
+  const guestRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    guestRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onGuest();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onGuest]);
+
   return (
-    <section className="relative overflow-hidden rounded-3xl border-2 border-earth/30 bg-earth p-6 md:p-8 text-cream">
+    <div
+      className="fixed inset-0 z-50 grid place-items-center bg-earth/50 p-4 backdrop-blur-[2px]"
+      onClick={(e) => e.target === e.currentTarget && onGuest()}
+    >
       <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-clay/40 blur-3xl"
-      />
-      <div className="relative flex items-center gap-3">
-        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-cream text-sm font-medium text-earth">
-          2
-        </span>
-        <h2 className="font-display text-2xl">Sign in to continue</h2>
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="signin-prompt-title"
+        className="relative w-full max-w-md overflow-hidden rounded-3xl bg-earth p-7 text-cream shadow-2xl md:p-8"
+      >
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-clay/40 blur-3xl"
+        />
+        {percent > 0 && (
+          <div className="relative inline-flex rounded-full bg-gold px-3 py-1 text-[11px] font-semibold tracking-widest uppercase text-earth">
+            {percent}% off your first order
+          </div>
+        )}
+        <h2 id="signin-prompt-title" className="relative mt-4 font-display text-3xl leading-tight">
+          Sign in before you check out?
+        </h2>
+        <p className="relative mt-3 text-sm leading-relaxed text-cream/80">
+          It keeps every order in one place, so you can track them, and fills in your address next
+          time.
+          {percent > 0 && (
+            <>
+              {" "}
+              You also get <b className="text-cream">{percent}% off your first order</b>. We add the
+              code at checkout, and it works once per mobile number and email.
+            </>
+          )}
+        </p>
+        <div className="relative mt-6 flex flex-col gap-3">
+          <Link
+            href={SIGN_IN_HREF}
+            className="inline-flex items-center justify-center rounded-full bg-cream px-7 py-3.5 text-xs tracking-widest uppercase text-earth transition-colors hover:bg-gold"
+          >
+            {percent > 0 ? `Sign in · get ${percent}% off` : "Sign in"}
+          </Link>
+          <Link
+            href={`${SIGN_IN_HREF}&mode=signup`}
+            className="inline-flex items-center justify-center rounded-full border border-cream/40 px-7 py-3.5 text-xs tracking-widest uppercase text-cream transition-colors hover:bg-cream/10"
+          >
+            Create account
+          </Link>
+          <button
+            ref={guestRef}
+            type="button"
+            onClick={onGuest}
+            className="mt-1 text-xs tracking-widest uppercase text-cream/70 underline underline-offset-4 hover:text-cream"
+          >
+            Continue as guest
+          </button>
+        </div>
       </div>
-      <p className="relative mt-3 max-w-md text-sm leading-relaxed text-cream/80 md:pl-11">
-        One quick step so we can send order updates to you, and fill in your address next time. Use
-        Google, a one-tap email link, or a password.
-      </p>
-      <div className="relative mt-6 flex flex-col gap-3 sm:flex-row md:pl-11">
-        <Link
-          href={SIGN_IN_HREF}
-          className="inline-flex items-center justify-center rounded-full bg-cream px-7 py-3.5 text-xs tracking-widest uppercase text-earth transition-colors hover:bg-gold"
-        >
-          Sign in
-        </Link>
-        <Link
-          href={`${SIGN_IN_HREF}&mode=signup`}
-          className="inline-flex items-center justify-center rounded-full border border-cream/40 px-7 py-3.5 text-xs tracking-widest uppercase text-cream transition-colors hover:bg-cream/10"
-        >
-          Create account
-        </Link>
-      </div>
-    </section>
+    </div>
   );
 }
 
@@ -162,10 +202,16 @@ export function CheckoutForm({
   defaults,
   fromLastOrder,
   signedIn,
+  memberOffer,
+  offerPercent,
 }: {
   defaults: CheckoutDefaults;
-  /** Signed-out shoppers see their basket and the delivery check; step 2 asks them to sign in. */
+  /** Signed-out shoppers check out as guests, after a popup offers them sign-in. */
   signedIn: boolean;
+  /** Signed in: the first-order code, applied by itself. */
+  memberOffer: { code: string; percent: number } | null;
+  /** The first-order percent, for the sign-in popup (0: no offer running). */
+  offerPercent: number;
   /** True when the address below came from this customer's saved address. */
   fromLastOrder: boolean;
 }) {
@@ -212,8 +258,31 @@ export function CheckoutForm({
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<CheckoutMethod | null>(null);
 
+  // Signed out: offer sign-in once per visit, as soon as there is a basket to check out.
+  const [asking, setAsking] = useState(false);
+  useEffect(() => {
+    if (signedIn || !hydrated || cart.length === 0) return;
+    try {
+      if (sessionStorage.getItem(ASKED)) return;
+    } catch {
+      /* storage blocked: ask anyway */
+    }
+    const t = window.setTimeout(() => setAsking(true), 400);
+    return () => window.clearTimeout(t);
+  }, [signedIn, hydrated, cart.length]);
+  const continueAsGuest = useCallback(() => {
+    setAsking(false);
+    try {
+      sessionStorage.setItem(ASKED, "1");
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
   // Signed up in the welcome popup: fill what is still empty, and bring the code along.
-  const [welcomeCode, setWelcomeCode] = useState("");
+  // Signed in: the sign-in offer goes in by itself (Bikriup refuses it once used). One code per
+  // order, so a popup code only goes in when there is no sign-in offer.
+  const [welcomeCode, setWelcomeCode] = useState(memberOffer?.code ?? "");
   useEffect(() => {
     const w = readWelcome();
     if (!w) return;
@@ -222,12 +291,12 @@ export function CheckoutForm({
         ...f,
         name: f.name || w.name,
         phone: f.phone || w.phone,
-        email: f.email || w.email,
+        email: signedIn ? f.email : f.email || w.email,
       }));
-      if (w.code) setWelcomeCode(w.code);
+      if (w.code) setWelcomeCode((c) => c || (w.code ?? ""));
     }, 0);
     return () => window.clearTimeout(t);
-  }, []);
+  }, [signedIn]);
 
   const set = (key: keyof typeof form) => (value: string) =>
     setForm((previous) => ({ ...previous, [key]: value }));
@@ -256,6 +325,7 @@ export function CheckoutForm({
     const result = await checkCoupon({
       code,
       phone: form.phone,
+      email: form.email,
       items: cart.map((item) => ({ slug: item.slug, qty: item.qty })),
     }).catch(() => ({ ok: false as const, error: "We couldn't check that code just now." }));
     setChecking(false);
@@ -305,6 +375,7 @@ export function CheckoutForm({
         pincode: pin,
         coupon: applied?.code ?? "",
         phone: form.phone,
+        email: form.email,
       }).catch((): DeliveryQuote => ({ mode: "flat" }));
       if (stale) return;
       setPriced(true);
@@ -521,47 +592,58 @@ export function CheckoutForm({
           </div>
         </section>
 
-        {!signedIn ? (
-          <SignInStep />
-        ) : (
-          <section className="rounded-3xl border-2 border-earth/30 bg-cream p-6 md:p-8">
-            <div className="flex items-center gap-3">
-              <span className={`${stepCls} ${live && !ready ? "bg-earth/45" : ""}`}>2</span>
-              <h2 className="font-display text-2xl text-earth">Your details &amp; address</h2>
-            </div>
-            <p className="mt-1 text-xs text-muted-foreground md:pl-11">
-              {fromLastOrder
-                ? "Pre-filled from your saved address."
-                : "We'll save this address for your next order."}
-            </p>
+        {asking && <SignInPrompt percent={offerPercent} onGuest={continueAsGuest} />}
 
-            <div className="mt-6 grid gap-5 sm:grid-cols-2">
-              <Field id="name" label="Full name" error={fieldErrors.name}>
-                <input
-                  id="name"
-                  autoComplete="name"
-                  value={form.name}
-                  onChange={(e) => set("name")(e.target.value)}
-                  placeholder="Aarushi Sharma"
-                  className={inputCls}
-                />
-              </Field>
+        <section className="rounded-3xl border-2 border-earth/30 bg-cream p-6 md:p-8">
+          <div className="flex items-center gap-3">
+            <span className={`${stepCls} ${live && !ready ? "bg-earth/45" : ""}`}>2</span>
+            <h2 className="font-display text-2xl text-earth">Your details &amp; address</h2>
+          </div>
+          <p className="mt-1 text-xs text-muted-foreground md:pl-11">
+            {!signedIn ? (
+              <>
+                Checking out as a guest.{" "}
+                <Link href={SIGN_IN_HREF} className="underline underline-offset-2 hover:text-earth">
+                  {offerPercent > 0
+                    ? `Sign in for ${offerPercent}% off your first order`
+                    : "Sign in to track your orders"}
+                </Link>
+              </>
+            ) : fromLastOrder ? (
+              "Pre-filled from your saved address."
+            ) : (
+              "We'll save this address for your next order."
+            )}
+          </p>
 
-              <Field id="phone" label="Phone (WhatsApp)" error={fieldErrors.phone}>
-                <input
-                  id="phone"
-                  type="tel"
-                  autoComplete="tel"
-                  value={form.phone}
-                  onChange={(e) => set("phone")(e.target.value)}
-                  placeholder="98xxx xxxxx"
-                  className={inputCls}
-                />
-              </Field>
+          <div className="mt-6 grid gap-5 sm:grid-cols-2">
+            <Field id="name" label="Full name" error={fieldErrors.name}>
+              <input
+                id="name"
+                autoComplete="name"
+                value={form.name}
+                onChange={(e) => set("name")(e.target.value)}
+                placeholder="Aarushi Sharma"
+                className={inputCls}
+              />
+            </Field>
 
-              <div className="sm:col-span-2">
-                {/* The account email: confirmations go to an inbox the customer has proved they own. */}
-                <Field id="email" label="Email" error={fieldErrors.email}>
+            <Field id="phone" label="Phone (WhatsApp)" error={fieldErrors.phone}>
+              <input
+                id="phone"
+                type="tel"
+                autoComplete="tel"
+                value={form.phone}
+                onChange={(e) => set("phone")(e.target.value)}
+                placeholder="98xxx xxxxx"
+                className={inputCls}
+              />
+            </Field>
+
+            <div className="sm:col-span-2">
+              {/* Signed in: the account email, an inbox the customer has proved they own. */}
+              <Field id="email" label="Email" error={fieldErrors.email}>
+                {signedIn ? (
                   <input
                     id="email"
                     type="email"
@@ -571,7 +653,24 @@ export function CheckoutForm({
                     aria-describedby="email-note"
                     className={`${inputCls} bg-earth/5 text-earth/70 cursor-not-allowed`}
                   />
-                </Field>
+                ) : (
+                  <input
+                    id="email"
+                    type="email"
+                    autoComplete="email"
+                    value={form.email}
+                    onChange={(e) => set("email")(e.target.value)}
+                    aria-describedby="email-note"
+                    placeholder="you@example.com"
+                    className={inputCls}
+                  />
+                )}
+              </Field>
+              {!signedIn ? (
+                <p id="email-note" className="mt-2 text-xs text-muted-foreground">
+                  Your order confirmation and updates go here.
+                </p>
+              ) : (
                 <p id="email-note" className="mt-2 text-xs text-muted-foreground">
                   Order updates go to your account email.{" "}
                   <button
@@ -586,84 +685,80 @@ export function CheckoutForm({
                     Not you? Sign out
                   </button>
                 </p>
-              </div>
+              )}
+            </div>
 
-              <div className="sm:col-span-2">
-                <Field id="line1" label="Address" error={fieldErrors.line1}>
-                  <input
-                    id="line1"
-                    autoComplete="address-line1"
-                    value={form.line1}
-                    onChange={(e) => set("line1")(e.target.value)}
-                    placeholder="House / flat, street"
-                    className={inputCls}
-                  />
-                </Field>
-              </div>
-
-              <div className="sm:col-span-2">
-                <Field id="line2" label="Landmark, area (optional)" error={fieldErrors.line2}>
-                  <input
-                    id="line2"
-                    autoComplete="address-line2"
-                    value={form.line2}
-                    onChange={(e) => set("line2")(e.target.value)}
-                    placeholder="Near…"
-                    className={inputCls}
-                  />
-                </Field>
-              </div>
-
-              <Field id="city" label="City" error={fieldErrors.city}>
+            <div className="sm:col-span-2">
+              <Field id="line1" label="Address" error={fieldErrors.line1}>
                 <input
-                  id="city"
-                  autoComplete="address-level2"
-                  value={form.city}
-                  onChange={(e) => set("city")(e.target.value)}
-                  placeholder="New Delhi"
+                  id="line1"
+                  autoComplete="address-line1"
+                  value={form.line1}
+                  onChange={(e) => set("line1")(e.target.value)}
+                  placeholder="House / flat, street"
                   className={inputCls}
                 />
               </Field>
-
-              <Field id="state" label="State" error={fieldErrors.state}>
-                <select
-                  id="state"
-                  autoComplete="address-level1"
-                  value={form.state}
-                  onChange={(e) => set("state")(e.target.value)}
-                  className={inputCls}
-                >
-                  <option value="">Select a state</option>
-                  {INDIAN_STATES.map((state) => (
-                    <option key={state} value={state}>
-                      {state}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-
-              <div className="sm:col-span-2">
-                <Field
-                  id="note"
-                  label="Anything we should know? (optional)"
-                  error={fieldErrors.note}
-                >
-                  <textarea
-                    id="note"
-                    rows={3}
-                    value={form.note}
-                    onChange={(e) => set("note")(e.target.value)}
-                    placeholder="Gift wrap, delivery timing, a message to the potter…"
-                    className={`${inputCls} rounded-2xl`}
-                  />
-                </Field>
-              </div>
             </div>
-            <p className="mt-3 text-xs text-muted-foreground">
-              {delivery.place ? "City and state were filled in from your PIN code." : "\u00a0"}
-            </p>
-          </section>
-        )}
+
+            <div className="sm:col-span-2">
+              <Field id="line2" label="Landmark, area (optional)" error={fieldErrors.line2}>
+                <input
+                  id="line2"
+                  autoComplete="address-line2"
+                  value={form.line2}
+                  onChange={(e) => set("line2")(e.target.value)}
+                  placeholder="Near…"
+                  className={inputCls}
+                />
+              </Field>
+            </div>
+
+            <Field id="city" label="City" error={fieldErrors.city}>
+              <input
+                id="city"
+                autoComplete="address-level2"
+                value={form.city}
+                onChange={(e) => set("city")(e.target.value)}
+                placeholder="New Delhi"
+                className={inputCls}
+              />
+            </Field>
+
+            <Field id="state" label="State" error={fieldErrors.state}>
+              <select
+                id="state"
+                autoComplete="address-level1"
+                value={form.state}
+                onChange={(e) => set("state")(e.target.value)}
+                className={inputCls}
+              >
+                <option value="">Select a state</option>
+                {INDIAN_STATES.map((state) => (
+                  <option key={state} value={state}>
+                    {state}
+                  </option>
+                ))}
+              </select>
+            </Field>
+
+            <div className="sm:col-span-2">
+              <Field id="note" label="Anything we should know? (optional)" error={fieldErrors.note}>
+                <textarea
+                  id="note"
+                  rows={3}
+                  value={form.note}
+                  onChange={(e) => set("note")(e.target.value)}
+                  placeholder="Gift wrap, delivery timing, a message to the potter…"
+                  className={`${inputCls} rounded-2xl`}
+                />
+              </Field>
+            </div>
+          </div>
+          <p className="mt-3 text-xs text-muted-foreground">
+            {delivery.place ? "City and state were filled in from your PIN code." : "\u00a0"}
+          </p>
+        </section>
       </form>
 
       {/* ---- the order, how to pay, and the total ---- */}
@@ -812,6 +907,9 @@ export function CheckoutForm({
               {couponError}
             </p>
           )}
+          {!couponError && (
+            <p className="mt-2 text-[11px] text-muted-foreground">One code per order.</p>
+          )}
         </form>
 
         <div
@@ -850,7 +948,11 @@ export function CheckoutForm({
           </div>
           {applied && (
             <div className="flex justify-between text-clay-deep">
-              <span>Code {applied.code}</span>
+              <span>
+                {memberOffer && applied.code === memberOffer.code
+                  ? `First-order offer · ${memberOffer.percent}% (${applied.code})`
+                  : `Code ${applied.code}`}
+              </span>
               <span>−{formatPaise(applied.discountPaise)}</span>
             </div>
           )}
@@ -916,45 +1018,31 @@ export function CheckoutForm({
           </p>
         )}
 
-        {!signedIn ? (
-          <div className="mt-6">
-            <Link
-              href={SIGN_IN_HREF}
-              className="w-full inline-flex items-center justify-center bg-earth text-cream px-6 py-4 rounded-full text-xs tracking-widest uppercase hover:bg-clay transition-colors"
-            >
-              Sign in to check out
-            </Link>
-            <p className="mt-3 text-center text-[11px] text-muted-foreground">
-              Your basket stays right here while you sign in.
-            </p>
-          </div>
-        ) : (
-          <div className="mt-6 space-y-3">
-            <button
-              type="button"
-              onClick={() => submit(cod ? "cod" : "gateway")}
-              disabled={pending !== null || soldOut.length > 0 || !canDeliver}
-              className="w-full inline-flex items-center justify-center bg-earth text-cream px-6 py-4 rounded-full text-xs tracking-widest uppercase hover:bg-clay transition-colors disabled:opacity-60"
-            >
-              {pending === "gateway" || pending === "cod"
-                ? "Placing order…"
-                : live && !ready
-                  ? "Check delivery first"
-                  : cod
-                    ? `Place order · pay ${formatPaise(grandPaise)} on delivery`
-                    : `Pay now · ${formatPaise(grandPaise)}`}
-            </button>
+        <div className="mt-6 space-y-3">
+          <button
+            type="button"
+            onClick={() => submit(cod ? "cod" : "gateway")}
+            disabled={pending !== null || soldOut.length > 0 || !canDeliver}
+            className="w-full inline-flex items-center justify-center bg-earth text-cream px-6 py-4 rounded-full text-xs tracking-widest uppercase hover:bg-clay transition-colors disabled:opacity-60"
+          >
+            {pending === "gateway" || pending === "cod"
+              ? "Placing order…"
+              : live && !ready
+                ? "Check delivery first"
+                : cod
+                  ? `Place order · pay ${formatPaise(grandPaise)} on delivery`
+                  : `Pay now · ${formatPaise(grandPaise)}`}
+          </button>
 
-            <button
-              type="button"
-              onClick={() => submit("whatsapp")}
-              disabled={pending !== null || soldOut.length > 0 || !canDeliver}
-              className="w-full inline-flex items-center justify-center gap-2 border border-earth/25 bg-background text-earth px-6 py-4 rounded-full text-xs tracking-widest uppercase hover:bg-earth hover:text-cream transition-colors disabled:opacity-60"
-            >
-              {pending === "whatsapp" ? "Placing order…" : "Confirm on WhatsApp"}
-            </button>
-          </div>
-        )}
+          <button
+            type="button"
+            onClick={() => submit("whatsapp")}
+            disabled={pending !== null || soldOut.length > 0 || !canDeliver}
+            className="w-full inline-flex items-center justify-center gap-2 border border-earth/25 bg-background text-earth px-6 py-4 rounded-full text-xs tracking-widest uppercase hover:bg-earth hover:text-cream transition-colors disabled:opacity-60"
+          >
+            {pending === "whatsapp" ? "Placing order…" : "Confirm on WhatsApp"}
+          </button>
+        </div>
 
         <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground">
           {live

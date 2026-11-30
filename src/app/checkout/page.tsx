@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { firstNameOf } from "@/lib/display-name";
+import { getMemberOffer } from "@/server/actions/welcome";
 import { getSession } from "@/server/auth-guard";
 import { getSavedAddressForUser } from "@/server/store/orders";
 
@@ -15,15 +16,16 @@ export const metadata: Metadata = {
 };
 
 /**
- * Anyone can open checkout to see and edit their basket and check delivery;
- * the address step and the pay buttons ask a signed-out shopper to sign in
- * (the basket is in localStorage, so it survives the trip). `placeOrder` is
- * where sign-in is actually enforced.
+ * Anyone can check out, signed in or as a guest. A signed-out shopper is asked once,
+ * in a popup, to sign in: it keeps their orders together, and earns the first-order
+ * offer (its own Bikriup coupon, not the signup popup's), which checkout then applies by itself.
  */
 export default async function CheckoutPage() {
   const session = await getSession();
   const saved = session ? await getSavedAddressForUser(session.user.id) : null;
   const firstName = session ? firstNameOf(session.user) : "there";
+  // The sign-in offer: its code once signed in (applied by itself), just the percent before.
+  const memberOffer = await getMemberOffer();
 
   return (
     <div className="min-h-screen bg-background text-foreground overflow-x-hidden">
@@ -44,7 +46,7 @@ export default async function CheckoutPage() {
         </h1>
         <p className="mt-4 max-w-xl text-foreground/80">
           {!session
-            ? "Check what you've picked and whether we deliver to you. Sign in when you're ready to place the order."
+            ? "Check what you've picked and whether we deliver to you, then add your address. No account needed."
             : saved
               ? "Good to see you again. We've filled in your saved address — change anything that has moved."
               : "Where should these travel? Add your delivery address once and we'll remember it for next time."}
@@ -55,6 +57,8 @@ export default async function CheckoutPage() {
         <CheckoutForm
           signedIn={Boolean(session)}
           fromLastOrder={Boolean(saved)}
+          memberOffer={memberOffer?.code ? memberOffer : null}
+          offerPercent={memberOffer?.percent ?? 0}
           defaults={{
             // The delivery name they last used beats the account name — an
             // account is often in one person's name and the parcel in another's.
