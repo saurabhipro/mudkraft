@@ -46,7 +46,7 @@ export default async function CheckoutPage() {
         </h1>
         <p className="mt-4 max-w-xl text-foreground/80">
           {!session
-            ? "Check what you've picked and whether we deliver to you, then add your address. No account needed."
+            ? "Add where it's going, then see delivery and choose how to pay. No account needed."
             : saved
               ? "Good to see you again. We've filled in your saved address — change anything that has moved."
               : "Where should these travel? Add your delivery address once and we'll remember it for next time."}

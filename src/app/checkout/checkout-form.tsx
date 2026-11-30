@@ -8,7 +8,7 @@ import { signOut } from "@/lib/auth-client";
 import { clearCart, removeItem, syncPrices, syncStock, updateQty, useCart } from "@/lib/cart";
 import { toItem, track } from "@/lib/analytics";
 import { formatPaise } from "@/lib/money";
-import { COD_EVERYWHERE, COD_REGION_LABEL, isCodEligible } from "@/lib/serviceability";
+import { COD_EVERYWHERE, isCodEligible } from "@/lib/serviceability";
 import { cartPrices, cartStock } from "@/server/actions/cart";
 import { placeOrder, type CheckoutMethod } from "@/server/actions/checkout";
 import { deliveryQuote, type DeliveryQuote } from "@/server/actions/delivery";
@@ -183,9 +183,6 @@ function SignInPrompt({ percent, onGuest }: { percent: number; onGuest: () => vo
     </div>
   );
 }
-
-const stepCls =
-  "inline-grid h-8 w-8 shrink-0 place-items-center rounded-full bg-earth text-sm font-semibold text-cream";
 
 export interface CheckoutDefaults {
   name: string;
@@ -399,7 +396,7 @@ export function CheckoutForm({
       setDelivery((was) => {
         const before = was.mode === "live" && was.serviceable ? was : null;
         const after = next.mode === "live" && next.serviceable ? next : null;
-        // Only a real change is called out; the first price simply appears in step 1.
+        // Only a real change is called out; the first price simply appears in the popup.
         setMoved(
           before && after && before.deliveryPaise !== after.deliveryPaise
             ? `Delivery changed: ${formatPaise(before.deliveryPaise)} → ${formatPaise(after.deliveryPaise)}` +
@@ -420,7 +417,6 @@ export function CheckoutForm({
   }, [hydrated, pricingKey]);
   const live = delivery.mode === "live" ? delivery : null;
   const ready = live?.serviceable ? live : null;
-  const canDeliver = !live || live.serviceable === true;
   // One price: delivery and cash on delivery ride on each piece's price, so neither gets a line.
   const one = live ? live.onePrice : delivery.mode === "flat" && Boolean(delivery.onePrice);
   // Not on live courier prices: the shop's own charge (0 while a Shiprocket shop is testing).
@@ -430,15 +426,40 @@ export function CheckoutForm({
   const codAvailable = live
     ? live.serviceable === true && live.cod.available
     : COD_EVERYWHERE || isCodEligible(form.postalCode);
-  const [payBy, setPayBy] = useState<"gateway" | "cod">("gateway");
-  const cod = payBy === "cod" && codAvailable;
-  const grandPaise = ready
-    ? cod
-      ? ready.cod.totalPaise
-      : ready.totalPaise
-    : totalPaise + flatPaise;
+  // What each way to pay comes to; the popup shows one button per way.
+  const payNowPaise = ready ? ready.totalPaise : totalPaise + flatPaise;
+  const codPaise = ready ? ready.cod.totalPaise : totalPaise + flatPaise;
   const arrives = ready ? niceDate(ready.eta) : "";
   const leaves = ready && arrives ? nextWorkingDay() : "";
+  const deliveryIncluded =
+    (one && live?.serviceable !== false) ||
+    (delivery.mode === "flat" && Boolean(delivery.included));
+
+  // "Continue" checks the form here first, so the popup only opens on a complete address.
+  const [review, setReview] = useState(false);
+  const checkForm = (): boolean => {
+    const errs: Record<string, string> = {};
+    const digits = form.phone.replace(/\D/g, "").replace(/^(91|0)(?=\d{10}$)/, "");
+    if (form.name.trim().length < 2) errs.name = "Please enter your full name";
+    if (!/^[6-9]\d{9}$/.test(digits)) errs.phone = "Enter a 10-digit Indian mobile number";
+    if (!signedIn && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim()))
+      errs.email = "Please enter a valid email address";
+    if (form.line1.trim().length < 4) errs.line1 = "Please enter the street address";
+    if (!pinReady) errs.postalCode = "Enter a 6-digit PIN code";
+    else if (live?.serviceable === false)
+      errs.postalCode = live.error || "We can't deliver to this PIN code yet";
+    if (form.city.trim().length < 2) errs.city = "City is required";
+    if (!form.state) errs.state = "State is required";
+    setFieldErrors(errs);
+    const first = Object.keys(errs)[0];
+    if (first) {
+      document.getElementById(first)?.focus();
+      return false;
+    }
+    return true;
+  };
+  // Delivery for a new PIN is still being priced: wait for it rather than open on stale figures.
+  const pricing = pinReady && (!priced || (live !== null && !ready && live.serviceable !== false));
 
   const submit = async (method: CheckoutMethod) => {
     setError(null);
@@ -457,6 +478,8 @@ export function CheckoutForm({
       setError(result.error);
       setFieldErrors(result.fieldErrors ?? {});
       setPending(null);
+      // A field to fix is on the form, behind the popup.
+      if (result.fieldErrors && Object.keys(result.fieldErrors).length) setReview(false);
       return;
     }
 
@@ -494,112 +517,20 @@ export function CheckoutForm({
 
   return (
     <div className="grid grid-cols-1 gap-8 lg:grid-cols-5">
-      {/* ---- step 1: delivery to this PIN code, then step 2: details ---- */}
+      {/* ---- who and where; delivery and payment follow in a popup ---- */}
       <form
         className="lg:col-span-3 flex flex-col gap-6"
-        onSubmit={(event) => event.preventDefault()}
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (checkForm()) setReview(true);
+        }}
         noValidate
       >
-        <section className="rounded-3xl border-2 border-earth/30 bg-sand/60 p-6 md:p-8">
-          <div className="flex items-center gap-3">
-            <span className={stepCls}>1</span>
-            <h2 className="font-display text-2xl text-earth">Check delivery to your door</h2>
-          </div>
-          <p className="mt-2 text-sm text-earth/80 md:pl-11">
-            {live && one
-              ? "Delivery is included in the price. Add your PIN code to see that we reach you, and when."
-              : live
-                ? "Delivery is charged at the courier's own rate for your PIN code and the parcel's weight. See it here, before anything else."
-                : "Tell us where it's going. We deliver across India."}
-          </p>
-          <div className="mt-4 md:pl-11">
-            <Field id="postalCode" label="PIN code" error={fieldErrors.postalCode}>
-              <input
-                id="postalCode"
-                inputMode="numeric"
-                autoComplete="postal-code"
-                maxLength={6}
-                value={form.postalCode}
-                onChange={(e) => set("postalCode")(e.target.value.replace(/\D/g, ""))}
-                placeholder="110001"
-                className={`${inputCls} max-w-xs text-lg tracking-[0.15em]`}
-              />
-            </Field>
-
-            {pinReady && !priced && <p className="mt-3 text-sm text-muted-foreground">Checking…</p>}
-
-            {ready && (
-              <div className="mt-5 grid gap-3 sm:grid-cols-3" aria-live="polite">
-                <div className="rounded-2xl bg-cream px-4 py-3">
-                  <div className={labelCls}>Arrives by</div>
-                  <div className="mt-1 font-display text-2xl text-earth">
-                    {arrives || "Confirmed on dispatch"}
-                  </div>
-                </div>
-                <div className="rounded-2xl bg-cream px-4 py-3">
-                  <div className={labelCls}>Delivery</div>
-                  <div className="mt-1 font-display text-2xl text-earth">
-                    {one ? "Included" : formatPaise(ready.deliveryPaise)}
-                  </div>
-                  <div className="text-xs text-earth/75">
-                    {ready.cod.available
-                      ? one
-                        ? "Cash on delivery too, same price"
-                        : `${formatPaise(ready.cod.deliveryPaise)} with cash on delivery`
-                      : "Pay online for this PIN code"}
-                  </div>
-                </div>
-                <div className="rounded-2xl bg-cream px-4 py-3">
-                  <div className={labelCls}>Ships from</div>
-                  <div className="mt-1 font-display text-2xl text-earth">
-                    {ready.from || "Our studio"}
-                  </div>
-                  <div className="text-xs text-earth/75">
-                    {ready.parcels.length > 1
-                      ? `${ready.parcels.length} parcels`
-                      : courierName(ready.parcels[0]?.courier ?? "") || "Tracked courier"}
-                  </div>
-                </div>
-              </div>
-            )}
-            {ready && ready.parcels.length > 1 && (
-              <p className="mt-3 text-sm text-earth/80">
-                Your pieces are in different studios, so they come in {ready.parcels.length} parcels
-                {one ? ` from ${ready.parcels.map((p) => p.from).join(" and ")}` : ""}
-                {one
-                  ? "."
-                  : `: ${ready.parcels.map((p) => `${p.from} ${formatPaise(p.deliveryPaise)}`).join(" + ")}.`}
-              </p>
-            )}
-            {moved && (
-              <p
-                aria-live="polite"
-                className="mt-3 rounded-2xl border-[1.5px] border-clay bg-cream px-4 py-2.5 text-sm text-clay-deep"
-              >
-                {moved}
-              </p>
-            )}
-            {live?.serviceable === false && (
-              <p role="alert" className="mt-4 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800">
-                {live.error}
-              </p>
-            )}
-            {!live && pinReady && priced && (
-              <p className="mt-4 rounded-2xl bg-cream px-4 py-3 text-sm text-earth">
-                We deliver to {pin}, right to your doorstep.
-              </p>
-            )}
-          </div>
-        </section>
-
         {asking && <SignInPrompt percent={offerPercent} onGuest={continueAsGuest} />}
 
         <section className="rounded-3xl border-2 border-earth/30 bg-cream p-6 md:p-8">
-          <div className="flex items-center gap-3">
-            <span className={`${stepCls} ${live && !ready ? "bg-earth/45" : ""}`}>2</span>
-            <h2 className="font-display text-2xl text-earth">Your details &amp; address</h2>
-          </div>
-          <p className="mt-1 text-xs text-muted-foreground md:pl-11">
+          <h2 className="font-display text-2xl text-earth">Your details &amp; address</h2>
+          <p className="mt-1 text-xs text-muted-foreground">
             {!signedIn ? (
               <>
                 Checking out as a guest.{" "}
@@ -701,7 +632,7 @@ export function CheckoutForm({
               </Field>
             </div>
 
-            <div className="sm:col-span-2">
+            <div>
               <Field id="line2" label="Landmark, area (optional)" error={fieldErrors.line2}>
                 <input
                   id="line2"
@@ -713,6 +644,30 @@ export function CheckoutForm({
                 />
               </Field>
             </div>
+
+            <Field id="postalCode" label="PIN code" error={fieldErrors.postalCode}>
+              <input
+                id="postalCode"
+                inputMode="numeric"
+                autoComplete="postal-code"
+                maxLength={6}
+                value={form.postalCode}
+                onChange={(e) => set("postalCode")(e.target.value.replace(/\D/g, ""))}
+                placeholder="110001"
+                className={`${inputCls} tracking-[0.15em]`}
+              />
+              {!fieldErrors.postalCode && pinReady && (
+                <p aria-live="polite" className="mt-1.5 text-xs text-earth/75">
+                  {!priced ? (
+                    "Checking delivery…"
+                  ) : live?.serviceable === false ? (
+                    <span className="text-red-700">{live.error}</span>
+                  ) : (
+                    `We deliver to ${pin}. City and state fill in by themselves.`
+                  )}
+                </p>
+              )}
+            </Field>
 
             <Field id="city" label="City" error={fieldErrors.city}>
               <input
@@ -755,13 +710,10 @@ export function CheckoutForm({
               </Field>
             </div>
           </div>
-          <p className="mt-3 text-xs text-muted-foreground">
-            {delivery.place ? "City and state were filled in from your PIN code." : "\u00a0"}
-          </p>
         </section>
       </form>
 
-      {/* ---- the order, how to pay, and the total ---- */}
+      {/* ---- the order, the code, and the total ---- */}
       <aside className="lg:col-span-2 h-fit rounded-3xl border-2 border-earth/45 bg-cream p-6 md:p-8 shadow-[0_18px_40px_-24px_rgba(59,42,34,0.55)] lg:sticky lg:top-24">
         <h2 className="font-display text-2xl text-earth">Your order</h2>
 
@@ -841,23 +793,6 @@ export function CheckoutForm({
           ))}
         </ul>
 
-        {ready && arrives && (
-          <ol
-            className="mt-5 grid grid-cols-3 gap-1 text-center text-xs text-earth/75"
-            aria-label="When it arrives"
-          >
-            <li className="border-t-[3px] border-clay pt-2">
-              <b className="block text-earth">Today</b>Order placed
-            </li>
-            <li className="border-t-[3px] border-clay/40 pt-2">
-              <b className="block text-earth">{leaves}</b>Leaves the studio
-            </li>
-            <li className="border-t-[3px] border-clay/40 pt-2">
-              <b className="block text-earth">{arrives}</b>At your door
-            </li>
-          </ol>
-        )}
-
         <form
           className="mt-6 border-t-2 border-earth/25 pt-5"
           onSubmit={(e) => {
@@ -912,35 +847,6 @@ export function CheckoutForm({
           )}
         </form>
 
-        <div
-          className="mt-5 flex rounded-full bg-sand p-1"
-          role="radiogroup"
-          aria-label="How you pay"
-        >
-          {(
-            [
-              ["gateway", "Pay now"],
-              ["cod", "Cash on delivery"],
-            ] as const
-          ).map(([id, label]) => {
-            const on = (id === "cod") === cod;
-            const off = id === "cod" && !codAvailable;
-            return (
-              <button
-                key={id}
-                type="button"
-                role="radio"
-                aria-checked={on}
-                disabled={off}
-                onClick={() => setPayBy(id)}
-                className={`flex-1 rounded-full px-3 py-2.5 text-xs tracking-widest uppercase transition-colors disabled:opacity-40 ${on ? "bg-earth text-cream" : "text-earth"}`}
-              >
-                {label}
-              </button>
-            );
-          })}
-        </div>
-
         <div className="mt-5 space-y-2 text-sm">
           <div className="flex justify-between text-muted-foreground">
             <span>Items total</span>
@@ -959,28 +865,23 @@ export function CheckoutForm({
           <div className="flex justify-between text-earth">
             <span>Delivery{ready ? ` to ${pin}` : ""}</span>
             <span className="font-medium">
-              {(one && live?.serviceable !== false) ||
-              (delivery.mode === "flat" && delivery.included)
+              {deliveryIncluded
                 ? "Included"
                 : ready
                   ? formatPaise(ready.deliveryPaise)
-                  : live
-                    ? live.serviceable === false
-                      ? "—"
-                      : "Check your PIN code"
-                    : !pinReady || !priced
-                      ? "Add your PIN code"
-                      : flatPaise > 0
-                        ? formatPaise(flatPaise)
-                        : "Free"}
+                  : !pinReady
+                    ? "Add your PIN code"
+                    : live
+                      ? live.serviceable === false
+                        ? "—"
+                        : "Checking…"
+                      : !priced
+                        ? "Checking…"
+                        : flatPaise > 0
+                          ? formatPaise(flatPaise)
+                          : "Included"}
             </span>
           </div>
-          {ready && cod && !one && (
-            <div className="flex justify-between text-earth">
-              <span>Cash on delivery fee</span>
-              <span className="font-medium">{formatPaise(ready.cod.feePaise)}</span>
-            </div>
-          )}
         </div>
 
         <div className="mt-4 flex items-baseline justify-between border-t-2 border-earth/25 pt-5">
@@ -988,22 +889,9 @@ export function CheckoutForm({
           <span className="font-display text-3xl text-earth">
             {live && !ready && !one
               ? `${formatPaise(totalPaise)} + delivery`
-              : formatPaise(grandPaise)}
+              : formatPaise(payNowPaise)}
           </span>
         </div>
-        <p className="mt-1 text-right text-[11px] text-muted-foreground">
-          {one
-            ? cod
-              ? "Paid in cash to the courier · delivery included"
-              : "Doorstep delivery included"
-            : live && !ready
-              ? "Delivery is added once we have your PIN code"
-              : cod
-                ? "Paid in cash to the courier"
-                : live
-                  ? "Paying now · delivery included"
-                  : "Doorstep delivery"}
-        </p>
 
         {soldOut.length > 0 && (
           <p role="alert" className="mt-5 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800">
@@ -1012,54 +900,278 @@ export function CheckoutForm({
           </p>
         )}
 
-        {error && (
+        {error && !review && (
           <p role="alert" className="mt-5 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800">
+            {error}
+          </p>
+        )}
+
+        <button
+          type="button"
+          onClick={() => {
+            setError(null);
+            if (checkForm()) setReview(true);
+          }}
+          disabled={pending !== null || soldOut.length > 0 || pricing}
+          className="mt-6 w-full inline-flex items-center justify-center bg-earth text-cream px-6 py-4 rounded-full text-xs tracking-widest uppercase hover:bg-clay transition-colors disabled:opacity-60"
+        >
+          {pricing ? "Checking delivery…" : "Continue to delivery & payment"}
+        </button>
+        <p className="mt-3 text-center text-[11px] text-muted-foreground">
+          Next you&apos;ll see when it arrives, the delivery charge, and how to pay.
+        </p>
+      </aside>
+
+      {review && (
+        <DeliveryAndPay
+          name={form.name}
+          address={[form.line1, form.line2, form.city, `${form.state} ${pin}`]
+            .map((v) => v.trim())
+            .filter(Boolean)
+            .join(", ")}
+          pin={pin}
+          ready={ready}
+          one={Boolean(one)}
+          included={deliveryIncluded}
+          flatPaise={flatPaise}
+          arrives={arrives}
+          leaves={leaves}
+          moved={moved}
+          codAvailable={codAvailable}
+          payNowPaise={payNowPaise}
+          codPaise={codPaise}
+          pending={pending}
+          error={error}
+          onPay={(method) => void submit(method)}
+          onClose={() => {
+            if (pending) return;
+            setReview(false);
+            setError(null);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+/**
+ * After "Continue": where it's going, when it arrives, what delivery costs, and one button per
+ * way to pay. Cash on delivery only appears where the PIN code allows it.
+ */
+function DeliveryAndPay({
+  name,
+  address,
+  pin,
+  ready,
+  one,
+  included,
+  flatPaise,
+  arrives,
+  leaves,
+  moved,
+  codAvailable,
+  payNowPaise,
+  codPaise,
+  pending,
+  error,
+  onPay,
+  onClose,
+}: {
+  name: string;
+  address: string;
+  pin: string;
+  ready: Extract<DeliveryQuote, { mode: "live" }> | null;
+  one: boolean;
+  included: boolean;
+  flatPaise: number;
+  arrives: string;
+  leaves: string;
+  moved: string;
+  codAvailable: boolean;
+  payNowPaise: number;
+  codPaise: number;
+  pending: CheckoutMethod | null;
+  error: string | null;
+  onPay: (method: CheckoutMethod) => void;
+  onClose: () => void;
+}) {
+  const payRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    payRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = overflow;
+    };
+  }, [onClose]);
+
+  const deliveryText = included
+    ? "Included"
+    : ready
+      ? formatPaise(ready.deliveryPaise)
+      : flatPaise > 0
+        ? formatPaise(flatPaise)
+        : "Included";
+  const busy = pending !== null;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 grid place-items-end bg-earth/50 backdrop-blur-[2px] sm:place-items-center sm:p-4"
+      onClick={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="pay-title"
+        className="max-h-[92vh] w-full overflow-y-auto rounded-t-3xl bg-cream p-6 shadow-2xl sm:max-w-lg sm:rounded-3xl md:p-8"
+      >
+        <div className="flex items-start justify-between gap-4">
+          <h2 id="pay-title" className="font-display text-3xl leading-tight text-earth">
+            Delivery &amp; payment
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={busy}
+            aria-label="Close"
+            className="-mr-2 -mt-1 grid h-9 w-9 shrink-0 place-items-center rounded-full text-xl text-earth hover:bg-earth/10 disabled:opacity-40"
+          >
+            ×
+          </button>
+        </div>
+
+        <div className="mt-4 rounded-2xl bg-sand/70 px-4 py-3 text-sm text-earth">
+          <div className={labelCls}>Delivering to</div>
+          <div className="mt-1 font-medium">{name}</div>
+          <div className="text-earth/80">{address}</div>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={busy}
+            className="mt-1 text-xs underline underline-offset-2 hover:text-clay-deep"
+          >
+            Change address
+          </button>
+        </div>
+
+        <div className="mt-4 grid grid-cols-3 gap-2" aria-live="polite">
+          <div className="rounded-2xl border border-earth/20 px-3 py-3">
+            <div className={labelCls}>Arrives</div>
+            <div className="mt-1 font-display text-xl leading-tight text-earth">
+              {arrives || "In a few days"}
+            </div>
+          </div>
+          <div className="rounded-2xl border border-earth/20 px-3 py-3">
+            <div className={labelCls}>Delivery</div>
+            <div className="mt-1 font-display text-xl leading-tight text-earth">{deliveryText}</div>
+          </div>
+          <div className="rounded-2xl border border-earth/20 px-3 py-3">
+            <div className={labelCls}>Ships from</div>
+            <div className="mt-1 font-display text-xl leading-tight text-earth">
+              {ready?.from || "Our studio"}
+            </div>
+            {ready && (
+              <div className="text-[11px] text-earth/75">
+                {ready.parcels.length > 1
+                  ? `${ready.parcels.length} parcels`
+                  : courierName(ready.parcels[0]?.courier ?? "") || "Tracked courier"}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {arrives && leaves && (
+          <ol
+            className="mt-4 grid grid-cols-3 gap-1 text-center text-xs text-earth/75"
+            aria-label="When it arrives"
+          >
+            <li className="border-t-[3px] border-clay pt-2">
+              <b className="block text-earth">Today</b>Order placed
+            </li>
+            <li className="border-t-[3px] border-clay/40 pt-2">
+              <b className="block text-earth">{leaves}</b>Leaves the studio
+            </li>
+            <li className="border-t-[3px] border-clay/40 pt-2">
+              <b className="block text-earth">{arrives}</b>At your door
+            </li>
+          </ol>
+        )}
+        {ready && ready.parcels.length > 1 && (
+          <p className="mt-3 text-xs text-earth/80">
+            Your pieces are in different studios, so they come in {ready.parcels.length} parcels
+            {one
+              ? ` from ${ready.parcels.map((p) => p.from).join(" and ")}.`
+              : `: ${ready.parcels.map((p) => `${p.from} ${formatPaise(p.deliveryPaise)}`).join(" + ")}.`}
+          </p>
+        )}
+        {moved && (
+          <p className="mt-3 rounded-2xl border-[1.5px] border-clay px-4 py-2.5 text-sm text-clay-deep">
+            {moved}
+          </p>
+        )}
+
+        {error && (
+          <p role="alert" className="mt-4 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800">
             {error}
           </p>
         )}
 
         <div className="mt-6 space-y-3">
           <button
+            ref={payRef}
             type="button"
-            onClick={() => submit(cod ? "cod" : "gateway")}
-            disabled={pending !== null || soldOut.length > 0 || !canDeliver}
-            className="w-full inline-flex items-center justify-center bg-earth text-cream px-6 py-4 rounded-full text-xs tracking-widest uppercase hover:bg-clay transition-colors disabled:opacity-60"
+            onClick={() => onPay("gateway")}
+            disabled={busy}
+            className="w-full rounded-2xl bg-earth px-5 py-4 text-left text-cream transition-colors hover:bg-clay disabled:opacity-60"
           >
-            {pending === "gateway" || pending === "cod"
-              ? "Placing order…"
-              : live && !ready
-                ? "Check delivery first"
-                : cod
-                  ? `Place order · pay ${formatPaise(grandPaise)} on delivery`
-                  : `Pay now · ${formatPaise(grandPaise)}`}
+            <span className="flex items-center justify-between gap-3">
+              <span className="text-xs tracking-widest uppercase">
+                {pending === "gateway" ? "Placing order…" : "Pay now"}
+              </span>
+              <span className="font-display text-2xl">{formatPaise(payNowPaise)}</span>
+            </span>
+            <span className="mt-0.5 block text-xs text-cream/75">UPI, cards or net banking</span>
           </button>
+
+          {codAvailable && (
+            <button
+              type="button"
+              onClick={() => onPay("cod")}
+              disabled={busy}
+              className="w-full rounded-2xl border-2 border-earth/40 bg-background px-5 py-4 text-left text-earth transition-colors hover:border-earth disabled:opacity-60"
+            >
+              <span className="flex items-center justify-between gap-3">
+                <span className="text-xs tracking-widest uppercase">
+                  {pending === "cod" ? "Placing order…" : "Cash on delivery"}
+                </span>
+                <span className="font-display text-2xl">{formatPaise(codPaise)}</span>
+              </span>
+              <span className="mt-0.5 block text-xs text-earth/75">
+                {ready && !one && ready.cod.feePaise > 0
+                  ? `Includes the courier's ${formatPaise(ready.cod.feePaise)} fee for collecting cash`
+                  : "Pay in cash when it arrives"}
+              </span>
+            </button>
+          )}
+          {!codAvailable && (
+            <p className="text-center text-xs text-muted-foreground">
+              Cash on delivery isn&apos;t offered at {pin}.
+            </p>
+          )}
 
           <button
             type="button"
-            onClick={() => submit("whatsapp")}
-            disabled={pending !== null || soldOut.length > 0 || !canDeliver}
-            className="w-full inline-flex items-center justify-center gap-2 border border-earth/25 bg-background text-earth px-6 py-4 rounded-full text-xs tracking-widest uppercase hover:bg-earth hover:text-cream transition-colors disabled:opacity-60"
+            onClick={() => onPay("whatsapp")}
+            disabled={busy}
+            className="w-full pt-1 text-center text-xs tracking-widest uppercase text-earth/75 underline underline-offset-4 hover:text-earth disabled:opacity-60"
           >
-            {pending === "whatsapp" ? "Placing order…" : "Confirm on WhatsApp"}
+            {pending === "whatsapp" ? "Placing order…" : "Or confirm on WhatsApp"}
           </button>
         </div>
-
-        <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground">
-          {live
-            ? ready
-              ? ready.cod.available
-                ? one
-                  ? "Pay now or in cash when it arrives — the price is the same either way."
-                  : `Cash on delivery costs ${formatPaise(ready.cod.feePaise)} more — the courier's fee for collecting cash. Delivery is their own rate, rounded up to the rupee; we add nothing on top.`
-                : `Cash on delivery isn't offered at ${pin} — pay now or confirm on WhatsApp.`
-              : "Add a PIN code we deliver to, and your payment options open up."
-            : COD_EVERYWHERE
-              ? "Pay later: pay cash on delivery when your order arrives."
-              : codAvailable
-                ? `Cash on delivery is available for your PIN code (${COD_REGION_LABEL}).`
-                : `Cash on delivery is available in ${COD_REGION_LABEL} — enter a PIN code there to see it.`}
-        </p>
-      </aside>
+      </div>
     </div>
   );
 }
