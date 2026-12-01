@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type FocusEvent } from "react";
 
 import { signOut } from "@/lib/auth-client";
 import { clearCart, removeItem, syncPrices, syncStock, updateQty, useCart } from "@/lib/cart";
@@ -111,6 +111,20 @@ function courierName(raw: string): string {
 const SIGN_IN_HREF = "/sign-in?next=/checkout";
 /** Asked once per visit: "Continue as guest" is an answer, not something to nag about. */
 const ASKED = "mk-checkout-signin-asked";
+
+// The fields whose progress Analytics › Carts shows (by name only; see sendProgress).
+const PROGRESS_FIELDS = new Set([
+  "contact",
+  "name",
+  "phone",
+  "email",
+  "line1",
+  "line2",
+  "postalCode",
+  "city",
+  "state",
+  "note",
+]);
 
 /**
  * Signed-out shoppers are asked, once, whether they'd like to sign in first. They can say no:
@@ -557,6 +571,77 @@ export function CheckoutForm({
     );
   };
 
+  // Analytics › Carts: how far the shopper got through this form. Field names only (which are
+  // filled, which one they were on last, which were flagged), plus PIN, city and state; what they
+  // typed in the address or note never leaves the page. Sent as a beacon on each field change of
+  // focus, at each step and when the tab is hidden, so it arrives even if they just close it.
+  const lastField = useRef("");
+  const sentForm = useRef("");
+  const formProgress = useRef<() => Record<string, unknown> | null>(() => null);
+  useEffect(() => {
+    formProgress.current = () => {
+      if (cart.length === 0) return null;
+      const stage = pending ? "paying" : review ? "review" : "form";
+      if (!lastField.current && stage === "form") return null; // not touched yet
+      const fields = [
+        ...(signedIn ? [] : ["contact"]),
+        "name",
+        contactIsPhone ? "email" : "phone",
+        ...["line1", "line2", "postalCode", "city", "state", "note"],
+      ];
+      const value = (k: string) =>
+        k === "contact" ? contact : String((form as Record<string, string>)[k] ?? "");
+      return {
+        visitor: visitorId(),
+        fields,
+        filled: fields.filter((k) => value(k).trim() !== ""),
+        errors: Object.keys(fieldErrors).filter((k) => fields.includes(k)),
+        last: lastField.current,
+        stage,
+        pin: /^\d{6}$/.test(pin) ? pin : "",
+        city: form.city.trim().slice(0, 60),
+        state: form.state,
+      };
+    };
+  });
+  const sendProgress = useCallback(() => {
+    const body = formProgress.current();
+    if (!body || !body.visitor) return;
+    const text = JSON.stringify(body);
+    if (text === sentForm.current) return;
+    sentForm.current = text;
+    try {
+      const blob = new Blob([text], { type: "application/json" });
+      if (!navigator.sendBeacon?.("/api/checkout-form", blob))
+        void fetch("/api/checkout-form", { method: "POST", body: text, keepalive: true }).catch(
+          () => {},
+        );
+    } catch {
+      /* tracking never gets in the way */
+    }
+  }, []);
+  const trackField = (event: FocusEvent<HTMLFormElement>) => {
+    const id = (event.target as HTMLElement).id;
+    if (PROGRESS_FIELDS.has(id)) lastField.current = id;
+    sendProgress();
+  };
+  useEffect(() => {
+    // After the effect above has picked up the new step or errors.
+    const t = window.setTimeout(sendProgress, 0);
+    return () => window.clearTimeout(t);
+  }, [review, pending, fieldErrors, sendProgress]);
+  useEffect(() => {
+    const away = () => {
+      if (document.visibilityState === "hidden") sendProgress();
+    };
+    document.addEventListener("visibilitychange", away);
+    window.addEventListener("pagehide", sendProgress);
+    return () => {
+      document.removeEventListener("visibilitychange", away);
+      window.removeEventListener("pagehide", sendProgress);
+    };
+  }, [sendProgress]);
+
   if (!hydrated) {
     return (
       <div className="rounded-3xl border-2 border-earth/30 bg-cream p-8 text-sm text-muted-foreground">
@@ -589,6 +674,8 @@ export function CheckoutForm({
           event.preventDefault();
           if (checkForm()) setReview(true);
         }}
+        onFocusCapture={trackField}
+        onBlurCapture={trackField}
         noValidate
       >
         {asking && <SignInPrompt percent={offerPercent} onGuest={continueAsGuest} />}
