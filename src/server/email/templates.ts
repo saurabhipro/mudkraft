@@ -77,7 +77,7 @@ function layout(title: string, bodyHtml: string, reason: string): string {
           <a href="${base}/shipping-returns" style="color:${CLAY};text-decoration:none;">Shipping &amp; returns</a> &middot;
           <a href="${base}" style="color:${CLAY};text-decoration:none;">mudkraft.com</a><br>
           Questions? Write to sales@mudkraft.com or reply to this email.<br>
-          Mudkraft Studio &middot; Khurja, Uttar Pradesh. ${escapeHtml(reason)}
+          Mudkraft Studio &middot; India. ${escapeHtml(reason)}
         </td></tr>
       </table>
     </td></tr>
@@ -225,7 +225,7 @@ export function welcomeEmail(name: string): RenderedEmail {
        ${intro(
          "Your account is ready",
          `Welcome, ${first}.`,
-         "Every pot in our studio is thrown on the wheel and fired in a wood kiln by one family of potters in Khurja. No moulds, no machines.",
+         "Every pot in our studio is thrown on the wheel and fired in a wood kiln by one family of potters. No moulds, no machines.",
        )}
        ${section(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows}</table>`)}
        ${ctaRow(button(`${base}/shop`, "Browse the collection"))}
@@ -263,6 +263,8 @@ export interface OrderEmailData {
   statusUrl: string;
   /** Defaults to now. */
   placedOn?: Date;
+  /** Ticked "email me with news and offers" at checkout: the welcome code, for the next order. */
+  nextOrderOffer?: { code: string; percent: number };
   /** Free text, e.g. "4–6 Nov". The "Arrives" cell is left out when absent. */
   eta?: string;
   /** Shown as a line under the items when set (a coupon or other saving). */
@@ -386,6 +388,18 @@ export function orderConfirmationEmail(data: OrderEmailData): RenderedEmail {
          `<div style="font-family:${SANS};font-size:13px;line-height:1.6;color:${MUTED};text-align:center;">Need to change the address? Reply to this email as soon as you can and we will fix it.</div>`,
          "16px 32px 0",
        )}
+       ${
+         data.nextOrderOffer
+           ? section(
+               `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px dashed ${CLAY};border-radius:8px;"><tr><td align="center" style="padding:20px 22px;">
+            <div style="font-family:${SANS};font-size:10px;letter-spacing:3px;text-transform:uppercase;color:${MUTED};">For your next order</div>
+            <div style="margin-top:8px;font-size:18px;color:${TEXT};">${data.nextOrderOffer.percent}% off with code <b style="letter-spacing:2px;">${escapeHtml(data.nextOrderOffer.code)}</b></div>
+            <div style="margin-top:6px;font-family:${SANS};font-size:13px;color:${MUTED};">Thank you for signing up for our news and offers. Use it once, at checkout.</div>
+          </td></tr></table>`,
+               "24px 32px 0",
+             )
+           : ""
+       }
        ${section(
          `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${EARTH};border-radius:8px;"><tr><td style="padding:20px 22px;color:#F4EDE3;">
             <div style="font-family:${SANS};font-size:10px;letter-spacing:3px;text-transform:uppercase;color:${GOLD};">First use</div>
@@ -664,7 +678,7 @@ export function newsletterWelcomeEmail(unsubscribeUrl: string): RenderedEmail {
       `${intro(
         "Letters from the kiln",
         "Thank you for <i>subscribing.</i>",
-        "Once a month we'll write to you about new pieces fresh from the kiln, small essays on clay and cooking, and the occasional invitation to the studio in Khurja. No more than that.",
+        "Once a month we'll write to you about new pieces fresh from the kiln, small essays on clay and cooking, and the occasional invitation to a workshop. No more than that.",
       )}
        ${section(
          `<p style="margin:0;font-size:16px;line-height:1.65;color:${BODY};">While you wait for the first letter, every piece in the collection is hand-thrown from lab-tested river clay and left unglazed.</p>`,

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { createLimiter } from "@/server/rate-limit";
+import { lookupIp } from "@/server/geoip";
 import { cleanHit, isBot, queueHit } from "@/server/site-hits";
 
 /**
@@ -24,9 +25,11 @@ export async function POST(request: Request) {
   } catch {
     return done;
   }
+  // City, state and provider from the IP, looked up here; the IP itself goes no further.
   const hit = cleanHit(raw, {
     ua,
     country: request.headers.get("cf-ipcountry") ?? request.headers.get("x-country"),
+    geo: await lookupIp(ip),
   });
   if (hit) queueHit(hit);
   return done;

@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { SiteHeader } from "@/components/SiteHeader";
 import { ArchCrown, ClayPlinth, HoldsBadge } from "@/components/ClayPlinth";
-import { variantLabel, type ProductFamily, type ProductView } from "@/lib/product-view";
+import { entryVariant, variantLabel, type ProductFamily, type ProductView } from "@/lib/product-view";
 import { formatPaise } from "@/lib/money";
 import { CATALOGUE_CODES, catalogueSlug } from "@/lib/catalogue";
 import type { ReviewSummaryView, ReviewView } from "@/lib/review-view";
@@ -201,19 +201,20 @@ export function ProductDetail({
               className="pointer-events-none absolute inset-[9px] mk-arch-top border border-gold/25"
             />
             <ArchCrown className="top-[3.2%] w-[24%]" />
-            <ZoomLens src={shots[shot] ?? null} blend={(shots[shot] ?? null) !== p.cutout}>
+            <ZoomLens src={shots[shot] ?? null} blend={false}>
               <div className="group relative aspect-[10/11] overflow-hidden mk-arch-top">
                 <ClayPlinth
                   product={p}
                   src={shots[shot] ?? null}
                   alt={
                     p.imageAlts[shots[shot] ?? ""] ||
-                    `${productSeo(p).label} – unglazed clay, handmade in Khurja (photo ${shot + 1})`
+                    `${productSeo(p).label} – unglazed clay, handmade (photo ${shot + 1})`
                   }
                   priority
                   low
                 />
-                {p.note && (
+                {/* The caption sits over the empty sky above a cutout; a full photo needs none. */}
+                {p.note && (shots[shot] ?? null) === p.cutout && (
                   <div className="pointer-events-none absolute inset-x-[14%] top-[17%] text-center">
                     {p.category && (
                       <p className="text-[10px] uppercase tracking-[0.4em] text-gold-deep md:text-[11px]">
@@ -718,10 +719,7 @@ export function ProductDetail({
 
 /** A related piece: plinth photo, sizes, measurements, share, and a one-tap add. */
 function RelatedCard({ family }: { family: ProductFamily }) {
-  const [slug, setSlug] = useState(() => {
-    const sizes = [...family.sizes].reverse();
-    return (sizes.find((size) => size.stockQty > 0) ?? sizes[0]).slug;
-  });
+  const [slug, setSlug] = useState(() => entryVariant(family).slug);
   const [added, setAdded] = useState(false);
   const p = family.sizes.find((size) => size.slug === slug) ?? family.sizes[0];
   const soldOut = p.stockQty <= 0;
@@ -764,7 +762,7 @@ function RelatedCard({ family }: { family: ProductFamily }) {
       <div className="flex min-w-0 flex-1 flex-col gap-2.5 px-1.5 pb-1 sm:px-0 sm:py-1 sm:pr-1">
         <div className="flex items-center justify-between gap-2">
           <span className="truncate text-[10.5px] uppercase tracking-[0.16em] text-muted-foreground">
-            {[p.category, "Khurja clay"].filter(Boolean).join(" · ")}
+            {[p.category, "River clay"].filter(Boolean).join(" · ")}
           </span>
           <ShareButton
             title={`${p.name} ${p.sizeLabel}`.trim()}

@@ -314,7 +314,7 @@ const FALLBACK: ChatConfig = {
   ],
   texts: {
     welcome:
-      "Namaste {first name}! Welcome to Mudkraft: handmade clay cookware from Khurja. How can we help you today?",
+      "Namaste {first name}! Welcome to Mudkraft: handmade clay cookware. How can we help you today?",
     delivery:
       "We deliver to your doorstep across India; the charge depends on your PIN code and is shown before you pay. Pay cash on delivery, or online with UPI, card or net banking.",
     mention: "Thank you for the mention! It means a lot to us.",

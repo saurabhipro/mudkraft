@@ -19,6 +19,8 @@ export const CACHE_TAGS = {
   pricingConfig: "pricing-config",
   /** The signup popup's offer (Bikriup › Grow › Coupons › Signup popup). */
   welcomeOffer: "bikriup-welcome-offer",
+  /** How delivery is charged (Bikriup › Setup › Delivery): included in the price, per PIN or flat. */
+  deliveryTerms: "bikriup-delivery-terms",
 } as const;
 
 /**

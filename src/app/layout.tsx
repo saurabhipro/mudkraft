@@ -50,7 +50,7 @@ const hindi = localFont({
 
 const TITLE = "Mudkraft — Soulful Handcrafted Clay";
 const DESCRIPTION =
-  "Buy handmade unglazed clay handi, kadai, dahi handi and matka from Khurja. Wood-fired, lab-tested with no lead, cadmium or arsenic. Doorstep delivery across India.";
+  "Buy handmade unglazed clay handi, kadai, dahi handi and matka. Wood-fired, lab-tested with no lead, cadmium or arsenic. Doorstep delivery across India.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -98,7 +98,7 @@ const organizationJsonLd = {
       url: SITE_URL,
       logo: `${SITE_URL}/mudkraft-logo.png`,
       description:
-        "Handmade unglazed clay cookware and matkas from Khurja, wood-fired and lab-tested.",
+        "Handmade unglazed clay cookware and matkas, wood-fired and lab-tested.",
       email: SALES_EMAIL,
       telephone: SALES_PHONE_DISPLAY,
       areaServed: { "@type": "Country", name: "India" },

@@ -12,7 +12,9 @@ import { COD_EVERYWHERE, isCodEligible } from "@/lib/serviceability";
 import { cartPrices, cartStock } from "@/server/actions/cart";
 import { placeOrder, type CheckoutMethod } from "@/server/actions/checkout";
 import { deliveryQuote, type DeliveryQuote } from "@/server/actions/delivery";
+import { saveCheckoutContact } from "@/server/actions/checkout-contact";
 import { checkCoupon } from "@/server/actions/welcome";
+import { visitorId } from "@/lib/site-hits";
 import { readWelcome } from "@/lib/welcome";
 
 const inputCls =
@@ -276,6 +278,48 @@ export function CheckoutForm({
     }
   }, []);
 
+  // Contact, first on the page: a guest types an email or a mobile number here, and the details
+  // below ask only for the other one. Signed in, it is the account email.
+  const [contact, setContact] = useState(signedIn ? "" : defaults.email);
+  const contactIsPhone = !signedIn && contact.trim() !== "" && /^[+\d\s()-]+$/.test(contact.trim());
+  const email = signedIn ? defaults.email : contactIsPhone ? form.email : contact.trim();
+  const phone = contactIsPhone ? contact : form.phone;
+  const [optIn, setOptIn] = useState(false);
+
+  // The contact goes to Bikriup as soon as it is complete (Analytics › Carts shows who left a
+  // basket), and onto the subscriber list when the box is ticked. Sent again only when it changes.
+  const sentContact = useRef("");
+  const listedHere = useRef(false);
+  const shareContact = useCallback(
+    (tick = optIn) => {
+      const okEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+      const digits = phone.replace(/\D/g, "").replace(/^(91|0)(?=\d{10}$)/, "");
+      const okPhone = /^[6-9]\d{9}$/.test(digits);
+      if (!okEmail && !okPhone) return;
+      const body = {
+        visitor: visitorId(),
+        email: okEmail ? email.trim() : "",
+        phone: okPhone ? digits : "",
+        name: form.name.trim(),
+        optIn: tick,
+        undo: !tick && listedHere.current,
+      };
+      const key = JSON.stringify(body);
+      if (key === sentContact.current) return;
+      sentContact.current = key;
+      if (tick) listedHere.current = true;
+      else if (body.undo) listedHere.current = false;
+      void saveCheckoutContact(body).catch(() => {});
+    },
+    [email, phone, form.name, optIn],
+  );
+  // Signed in, the contact is already known: share it once the basket is there.
+  useEffect(() => {
+    if (signedIn && hydrated && cart.length > 0) shareContact();
+    // once per arrival; later changes go on blur
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signedIn, hydrated, cart.length > 0]);
+
   // Signed up in the welcome popup: fill what is still empty, and bring the code along.
   // Signed in: the sign-in offer goes in by itself (Bikriup refuses it once used). One code per
   // order, so a popup code only goes in when there is no sign-in offer.
@@ -290,6 +334,7 @@ export function CheckoutForm({
         phone: f.phone || w.phone,
         email: signedIn ? f.email : f.email || w.email,
       }));
+      if (!signedIn) setContact((c) => c || w.email || "");
       if (w.code) setWelcomeCode((c) => c || (w.code ?? ""));
     }, 0);
     return () => window.clearTimeout(t);
@@ -314,20 +359,27 @@ export function CheckoutForm({
   const applied = coupon && coupon.basket === basketKey ? coupon : null;
   const totalPaise = applied ? applied.totalPaise : subtotalPaise;
 
-  const applyCode = async (code: string) => {
+  // `auto`: a code we put in by ourselves (the sign-in offer, the popup's code). If this number or
+  // email has used it, it goes away quietly; only a code the shopper typed shows the message.
+  const applyCode = async (code: string, auto = false) => {
     if (!code.trim() || cart.length === 0) return;
     setChecking(true);
     setCouponError(null);
     const basket = basketKey;
     const result = await checkCoupon({
       code,
-      phone: form.phone,
-      email: form.email,
+      phone,
+      email,
       items: cart.map((item) => ({ slug: item.slug, qty: item.qty })),
     }).catch(() => ({ ok: false as const, error: "We couldn't check that code just now." }));
     setChecking(false);
     if (!result.ok) {
       setCoupon(null);
+      if (auto) {
+        setWelcomeCode("");
+        setCodeInput((v) => (v.trim().toUpperCase() === code.toUpperCase() ? "" : v));
+        return;
+      }
       setCouponError(result.error);
       return;
     }
@@ -345,10 +397,7 @@ export function CheckoutForm({
     if (!hydrated || !welcomeCode || !basketKey || applied || couponError) return;
     if (coupon && coupon.code !== welcomeCode) return;
     const code = coupon?.code ?? welcomeCode;
-    const t = window.setTimeout(() => {
-      setCodeInput((v) => v || code);
-      void applyCode(code);
-    }, 0);
+    const t = window.setTimeout(() => void applyCode(code, true), 0);
     return () => window.clearTimeout(t);
     // applyCode reads the latest basket and phone itself
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -371,8 +420,8 @@ export function CheckoutForm({
         items: cart.map((item) => ({ slug: item.slug, qty: item.qty })),
         pincode: pin,
         coupon: applied?.code ?? "",
-        phone: form.phone,
-        email: form.email,
+        phone,
+        email,
       }).catch((): DeliveryQuote => ({ mode: "flat" }));
       if (stale) return;
       setPriced(true);
@@ -439,11 +488,16 @@ export function CheckoutForm({
   const [review, setReview] = useState(false);
   const checkForm = (): boolean => {
     const errs: Record<string, string> = {};
-    const digits = form.phone.replace(/\D/g, "").replace(/^(91|0)(?=\d{10}$)/, "");
+    const digits = phone.replace(/\D/g, "").replace(/^(91|0)(?=\d{10}$)/, "");
+    // The contact box holds the email or the mobile; its error shows there.
+    const phoneKey = contactIsPhone ? "contact" : "phone";
+    const emailKey = contactIsPhone ? "email" : "contact";
+    if (!signedIn && !contact.trim()) errs.contact = "Enter your email or mobile number";
     if (form.name.trim().length < 2) errs.name = "Please enter your full name";
-    if (!/^[6-9]\d{9}$/.test(digits)) errs.phone = "Enter a 10-digit Indian mobile number";
-    if (!signedIn && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim()))
-      errs.email = "Please enter a valid email address";
+    if (!errs.contact && !/^[6-9]\d{9}$/.test(digits))
+      errs[phoneKey] = "Enter a 10-digit Indian mobile number";
+    if (!signedIn && !errs.contact && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))
+      errs[emailKey] = "Please enter a valid email address";
     if (form.line1.trim().length < 4) errs.line1 = "Please enter the street address";
     if (!pinReady) errs.postalCode = "Enter a 6-digit PIN code";
     else if (live?.serviceable === false)
@@ -451,7 +505,8 @@ export function CheckoutForm({
     if (form.city.trim().length < 2) errs.city = "City is required";
     if (!form.state) errs.state = "State is required";
     setFieldErrors(errs);
-    const first = Object.keys(errs)[0];
+    const order = ["contact", "name", "phone", "email", "line1", "postalCode", "city", "state"];
+    const first = order.find((k) => errs[k]);
     if (first) {
       document.getElementById(first)?.focus();
       return false;
@@ -469,6 +524,9 @@ export function CheckoutForm({
 
     const result = await placeOrder({
       ...form,
+      email,
+      phone,
+      subscribe: optIn,
       coupon: applied?.code ?? "",
       method,
       items: cart.map((item) => ({ slug: item.slug, qty: item.qty })),
@@ -476,7 +534,14 @@ export function CheckoutForm({
 
     if (!result.ok) {
       setError(result.error);
-      setFieldErrors(result.fieldErrors ?? {});
+      // The server names the email or phone field; one of them is the contact box.
+      const errs = { ...(result.fieldErrors ?? {}) };
+      const inContact = contactIsPhone ? "phone" : signedIn ? "" : "email";
+      if (inContact && errs[inContact]) {
+        errs.contact = errs[inContact];
+        delete errs[inContact];
+      }
+      setFieldErrors(errs);
       setPending(null);
       // A field to fix is on the form, behind the popup.
       if (result.fieldErrors && Object.keys(result.fieldErrors).length) setReview(false);
@@ -528,6 +593,87 @@ export function CheckoutForm({
       >
         {asking && <SignInPrompt percent={offerPercent} onGuest={continueAsGuest} />}
 
+        {/* ---- contact: who to reach about this order ---- */}
+        <section className="rounded-3xl border-2 border-earth/30 bg-cream p-6 md:p-8">
+          <div className="flex items-baseline justify-between gap-4">
+            <h2 className="font-display text-2xl text-earth">Contact</h2>
+            {!signedIn && (
+              <Link
+                href={SIGN_IN_HREF}
+                className="text-sm text-clay-deep underline underline-offset-4 hover:text-earth"
+              >
+                Sign in
+              </Link>
+            )}
+          </div>
+          <div className="mt-4">
+            {signedIn ? (
+              <>
+                <label className="sr-only" htmlFor="contact">
+                  Email
+                </label>
+                <input
+                  id="contact"
+                  type="email"
+                  autoComplete="email"
+                  value={defaults.email}
+                  readOnly
+                  className={`${inputCls} mt-0 bg-earth/5 text-earth/70 cursor-not-allowed`}
+                />
+                <p className="mt-2 text-xs text-muted-foreground">
+                  Order updates go to your account email.{" "}
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await signOut();
+                      router.push("/sign-in?next=/checkout");
+                      router.refresh();
+                    }}
+                    className="underline underline-offset-2 hover:text-earth"
+                  >
+                    Not you? Sign out
+                  </button>
+                </p>
+              </>
+            ) : (
+              <>
+                <label className="sr-only" htmlFor="contact">
+                  Email or mobile phone number
+                </label>
+                <input
+                  id="contact"
+                  type="text"
+                  inputMode={contactIsPhone ? "tel" : "email"}
+                  autoComplete="email"
+                  value={contact}
+                  onChange={(e) => setContact(e.target.value)}
+                  onBlur={() => shareContact()}
+                  placeholder="Email or mobile phone number"
+                  aria-invalid={Boolean(fieldErrors.contact)}
+                  className={`${inputCls} mt-0`}
+                />
+                {fieldErrors.contact && (
+                  <p role="alert" className="mt-1.5 text-xs text-red-700">
+                    {fieldErrors.contact}
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+          <label className="mt-4 flex cursor-pointer items-center gap-3 text-sm text-earth">
+            <input
+              type="checkbox"
+              checked={optIn}
+              onChange={(e) => {
+                setOptIn(e.target.checked);
+                shareContact(e.target.checked);
+              }}
+              className="h-5 w-5 shrink-0 rounded accent-earth"
+            />
+            Email me with news and offers
+          </label>
+        </section>
+
         <section className="rounded-3xl border-2 border-earth/30 bg-cream p-6 md:p-8">
           <h2 className="font-display text-2xl text-earth">Your details &amp; address</h2>
           <p className="mt-1 text-xs text-muted-foreground">
@@ -554,70 +700,43 @@ export function CheckoutForm({
                 autoComplete="name"
                 value={form.name}
                 onChange={(e) => set("name")(e.target.value)}
+                onBlur={() => shareContact()}
                 placeholder="Aarushi Sharma"
                 className={inputCls}
               />
             </Field>
 
-            <Field id="phone" label="Phone (WhatsApp)" error={fieldErrors.phone}>
-              <input
-                id="phone"
-                type="tel"
-                autoComplete="tel"
-                value={form.phone}
-                onChange={(e) => set("phone")(e.target.value)}
-                placeholder="98xxx xxxxx"
-                className={inputCls}
-              />
-            </Field>
-
-            <div className="sm:col-span-2">
-              {/* Signed in: the account email, an inbox the customer has proved they own. */}
+            {contactIsPhone ? (
+              // The mobile is in Contact; the email (for the confirmation) is asked here instead.
               <Field id="email" label="Email" error={fieldErrors.email}>
-                {signedIn ? (
-                  <input
-                    id="email"
-                    type="email"
-                    autoComplete="email"
-                    value={defaults.email}
-                    readOnly
-                    aria-describedby="email-note"
-                    className={`${inputCls} bg-earth/5 text-earth/70 cursor-not-allowed`}
-                  />
-                ) : (
-                  <input
-                    id="email"
-                    type="email"
-                    autoComplete="email"
-                    value={form.email}
-                    onChange={(e) => set("email")(e.target.value)}
-                    aria-describedby="email-note"
-                    placeholder="you@example.com"
-                    className={inputCls}
-                  />
-                )}
+                <input
+                  id="email"
+                  type="email"
+                  autoComplete="email"
+                  value={form.email}
+                  onChange={(e) => set("email")(e.target.value)}
+                  onBlur={() => shareContact()}
+                  placeholder="you@example.com"
+                  className={inputCls}
+                />
+                <p className="mt-1.5 text-xs text-muted-foreground">
+                  Your order confirmation goes here.
+                </p>
               </Field>
-              {!signedIn ? (
-                <p id="email-note" className="mt-2 text-xs text-muted-foreground">
-                  Your order confirmation and updates go here.
-                </p>
-              ) : (
-                <p id="email-note" className="mt-2 text-xs text-muted-foreground">
-                  Order updates go to your account email.{" "}
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await signOut();
-                      router.push("/sign-in?next=/checkout");
-                      router.refresh();
-                    }}
-                    className="underline underline-offset-2 hover:text-earth"
-                  >
-                    Not you? Sign out
-                  </button>
-                </p>
-              )}
-            </div>
+            ) : (
+              <Field id="phone" label="Phone (WhatsApp)" error={fieldErrors.phone}>
+                <input
+                  id="phone"
+                  type="tel"
+                  autoComplete="tel"
+                  value={form.phone}
+                  onChange={(e) => set("phone")(e.target.value)}
+                  onBlur={() => shareContact()}
+                  placeholder="98xxx xxxxx"
+                  className={inputCls}
+                />
+              </Field>
+            )}
 
             <div className="sm:col-span-2">
               <Field id="line1" label="Address" error={fieldErrors.line1}>

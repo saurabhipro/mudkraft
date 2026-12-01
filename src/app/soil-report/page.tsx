@@ -10,7 +10,7 @@ import { keywordsFor } from "@/lib/keywords";
 const URL = `${SITE_URL}/soil-report`;
 const TITLE = "Soil Report — Lab-Tested, Food-Safe River Clay | Mudkraft";
 const DESCRIPTION =
-  "The full lab report on Mudkraft's river clay from Khurja: tested by the Central Glass & Ceramic Research Institute. pH 7.2, no lead, cadmium or arsenic detected, no chemical glaze.";
+  "The full lab report on Mudkraft's river clay: tested by the Central Glass & Ceramic Research Institute. pH 7.2, no lead, cadmium or arsenic detected, no chemical glaze.";
 
 export const metadata: Metadata = {
   keywords: keywordsFor("/soil-report"),
@@ -151,7 +151,7 @@ export default function SoilReportPage() {
                 Origin
               </p>
               <p className="mt-2 text-[17px] text-earth">
-                River bank silt, Ganges tributary, Khurja (Uttar Pradesh)
+                River bank silt, Ganges tributary
               </p>
             </div>
             <div className="border-t border-border pt-4">

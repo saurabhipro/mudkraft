@@ -64,7 +64,7 @@ async function load() {
 }
 
 const describe = (from: string) =>
-  `Shop every handmade unglazed clay piece from Mudkraft: handi, kadhai, dahi handi, kullads and water coolers.${from ? ` From ${from}.` : ""} Wood-fired in Khurja, lab-tested. Delivery across India.`;
+  `Shop every handmade unglazed clay piece from Mudkraft: handi, kadhai, dahi handi, kullads and water coolers.${from ? ` From ${from}.` : ""} Wood-fired, lab-tested. Delivery across India.`;
 
 export async function generateMetadata(): Promise<Metadata> {
   const { from } = await load();
@@ -161,7 +161,7 @@ export default async function ShopPage() {
         </h1>
         <div className="mt-6 max-w-2xl space-y-4 text-base leading-relaxed text-foreground/80 md:text-lg">
           <p>
-            Every piece on this page is thrown by hand from river clay in Khurja, dried in the sun
+            Every piece on this page is thrown by hand from river clay, dried in the sun
             and fired in a wood kiln for 48 hours. There is no glaze and no paint, so your food and
             water only ever touch fired clay.
           </p>

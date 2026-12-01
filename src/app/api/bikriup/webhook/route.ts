@@ -393,6 +393,8 @@ export async function POST(request: Request) {
 
   if (body.event === "catalog.changed") {
     revalidateTag(CACHE_TAGS.products, IMMEDIATELY);
+    // Switching to or from "Delivery included" in Bikriup moves every price and the delivery wording.
+    revalidateTag(CACHE_TAGS.deliveryTerms, IMMEDIATELY);
     const slugs = body.data?.slugs ?? [];
     for (const slug of slugs) {
       revalidateTag(CACHE_TAGS.product(slug), IMMEDIATELY);

@@ -1,11 +1,13 @@
 import { bikriup, bikriupEnabled } from "./bikriup";
+import type { Geo } from "./geoip";
 
 /**
  * The server half of Bikriup › Analytics (the browser half is src/lib/site-hits.ts). /api/hit
  * checks each hit, adds device, browser and country, and queues it; the queue goes to Bikriup's
  * /api/v1/analytics/events in batches every few seconds. The site runs as one long-lived process,
  * so an in-memory queue is enough; anything still queued when it restarts is lost, which is fine
- * for counting visits. No IP address or user agent string is passed on.
+ * for counting visits. No IP address or user agent string is passed on: the IP only gives the city,
+ * state and internet provider (geoip.ts), here, and is then forgotten.
  */
 
 const BOTS =
@@ -59,6 +61,28 @@ export function parseUa(ua: string): {
   return { device: tablet ? "tablet" : mobile ? "mobile" : "desktop", browser, os };
 }
 
+/** "Android 14", "iOS 17.5": the browser's own hint when it gave one, else the user agent. */
+export function osVersion(ua: string, hint = ""): string {
+  const h = hint.trim().slice(0, 20);
+  if (/^\d+(\.\d+)*$/.test(h) && h !== "0.0.0") return h.replace(/(\.0)+$/, "");
+  const android = /android (\d+(\.\d+)?)/i.exec(ua);
+  if (android) return android[1];
+  const ios = /(?:iphone|cpu) os (\d+)[._](\d+)/i.exec(ua);
+  if (ios) return `${ios[1]}.${ios[2]}`;
+  return "";
+}
+
+/** The phone model the user agent names, where it still does ("SM-S911B"; Chrome now sends "K"). */
+export function deviceModel(ua: string, hint = ""): string {
+  const h = hint.trim().slice(0, 60);
+  if (h) return h;
+  const m = /android [\d.]+; (?:[a-z]{2}[-_][a-z]{2}; )?([^;)]+?)(?: build\/|\)|;)/i.exec(ua);
+  const model = m?.[1]?.trim() ?? "";
+  if (!model || model === "K" || /^(wv|mobile|tablet|linux)$/i.test(model))
+    return /iphone/i.test(ua) ? "iPhone" : /ipad/i.test(ua) ? "iPad" : "";
+  return model.slice(0, 60);
+}
+
 let regionNames: Intl.DisplayNames | null = null;
 function countryName(code: string): string {
   try {
@@ -109,9 +133,12 @@ const TZ_COUNTRY: Record<string, string> = {
   "America/Vancouver": "CA",
 };
 
-export function countryOf(header: string | null, tz: string): string {
-  const code = (header ?? "").trim().toUpperCase();
-  if (/^[A-Z]{2}$/.test(code) && code !== "XX" && code !== "T1") return countryName(code);
+export function countryOf(header: string | null, tz: string, geoCode = ""): string {
+  for (const raw of [header ?? "", geoCode]) {
+    const code = raw.trim().toUpperCase();
+    if (/^[A-Z]{2}$/.test(code) && code !== "XX" && code !== "T1" && code !== "ZZ")
+      return countryName(code);
+  }
   if (TZ_COUNTRY[tz]) return countryName(TZ_COUNTRY[tz]);
   if (/^America\/(New_York|Chicago|Denver|Los_Angeles|Phoenix|Anchorage|Detroit)/.test(tz))
     return countryName("US");
@@ -128,7 +155,7 @@ export type SiteHit = Record<string, unknown>;
 /** One hit from the browser, kept to the fields Bikriup takes; null when it is not one of ours. */
 export function cleanHit(
   raw: unknown,
-  ctx: { ua: string; country: string | null },
+  ctx: { ua: string; country: string | null; geo?: Geo },
 ): SiteHit | null {
   if (!raw || typeof raw !== "object") return null;
   const b = raw as Record<string, unknown>;
@@ -165,7 +192,16 @@ export function cleanHit(
     campaign: s(b.campaign, 120),
     paid: b.paid === true,
     ...parseUa(ctx.ua),
-    country: countryOf(ctx.country, s(b.tz, 60)),
+    os_version: osVersion(ctx.ua, s(b.osv, 20)),
+    model: deviceModel(ctx.ua, s(b.model, 60)),
+    country: countryOf(ctx.country, s(b.tz, 60), ctx.geo?.countryCode),
+    city: ctx.geo?.city ?? "",
+    region: ctx.geo?.region ?? "",
+    isp: ctx.geo?.isp ?? "",
+    lang: s(b.lang, 20),
+    screen: /^\d{2,5}x\d{2,5}$/.test(s(b.scr, 12)) ? s(b.scr, 12) : "",
+    net: /^(slow-2g|2g|3g|4g|wifi|cellular|ethernet)$/.test(s(b.net, 12)) ? s(b.net, 12) : "",
+    tz: s(b.tz, 60),
     value: n(b.value),
     order_no: s(b.order_no, 40),
     items,

@@ -127,7 +127,7 @@ export function PromiseCarousel({ products }: { products: ProductView[] }) {
           Lab-tested. <em className="text-gold">Lead-free.</em>
         </>
       ),
-      body: "Unglazed Khurja clay, no paint, no chemical coat. Read the full lab report before you cook in it.",
+      body: "Unglazed river clay, no paint, no chemical coat. Read the full lab report before you cook in it.",
       cta: { label: "Read the soil report", href: "/soil-report" },
       pieces: pieces(/bhagona|patila/i),
       tone: {

@@ -58,7 +58,7 @@ function buildSpecs(sizeLabel: string, inputs: {
     value: `${(inputs.packedWeightGrams / GRAMS_PER_KG).toFixed(1)} kg`,
   });
   specs.push({ label: "Material", value: "Unglazed river clay" });
-  specs.push({ label: "Origin", value: "Khurja, India" });
+  specs.push({ label: "Origin", value: "Handmade in India" });
   return specs;
 }
 

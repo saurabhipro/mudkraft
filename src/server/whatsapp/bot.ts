@@ -150,7 +150,7 @@ async function sendMenu(to: string, first: string, mode?: "bot") {
         type: "list",
         header: { type: "text", text: "Mudkraft" },
         body: {
-          text: `Namaste${first ? ` ${first}` : ""}! 🙏 Welcome to Mudkraft: handmade, wood-fired, unglazed clay cookware from Khurja.\n\nHow can we help you today?`,
+          text: `Namaste${first ? ` ${first}` : ""}! 🙏 Welcome to Mudkraft: handmade, wood-fired, unglazed clay cookware.\n\nHow can we help you today?`,
         },
         footer: { text: "Doorstep delivery across India" },
         action: { button: "See options", sections: [{ title: "Choose one", rows: MENU_ROWS }] },
@@ -353,7 +353,7 @@ async function checkout(to: string, cart: CartLine[], profileName: string) {
       body: {
         text: `${quote.lines.map(itemLine).join("\n")}\n\nTotal: ${total} ${deliveryNote(quote)}\n\nTap below to add your delivery address and choose how to pay.`,
       },
-      footer: { text: "Handmade in Khurja" },
+      footer: { text: "Handmade in India" },
       action: {
         name: "flow",
         parameters: {

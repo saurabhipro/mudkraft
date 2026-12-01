@@ -240,3 +240,12 @@ export function variantLabel(variant: ProductView, family: ProductView[]): strin
   if (oneName) return variant.sizeLabel || "One size";
   return variant.sizeLabel ? `${variant.name} · ${variant.sizeLabel}` : variant.name;
 }
+
+/**
+ * The variant a card opens on: the cheapest one in stock, so the "from" price on the
+ * card is the price the shopper lands on. Falls back to the cheapest when all are sold out.
+ */
+export function entryVariant(family: ProductFamily): ProductView {
+  const byPrice = [...family.sizes].sort((a, b) => a.pricePaise - b.pricePaise);
+  return byPrice.find((size) => size.stockQty > 0) ?? byPrice[0];
+}

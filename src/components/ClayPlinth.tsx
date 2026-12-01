@@ -27,6 +27,30 @@ export function ClayPlinth({
 }) {
   const image = src ?? product.cutout ?? product.img;
   const cutout = !src ? Boolean(product.cutout) : src === product.cutout;
+  // A photograph with its own background fills the whole frame; only a cutout
+  // stands on the lit plinth with its shadow.
+  if (image && !cutout) {
+    return (
+      <div className={`mk-stage absolute inset-0 overflow-hidden ${className}`}>
+        <img
+          key={image}
+          src={image}
+          alt={
+            alt ||
+            product.imageAlts[image] ||
+            `${product.name} ${product.sizeLabel} – unglazed clay, handmade`.replace(
+              /\s+/g,
+              " ",
+            )
+          }
+          loading={priority ? "eager" : "lazy"}
+          className={`absolute inset-0 h-full w-full object-cover transition-transform duration-1000 ease-[var(--ease-clay)] group-hover:scale-[1.04] ${
+            product.stockQty <= 0 ? "opacity-60" : ""
+          }`}
+        />
+      </div>
+    );
+  }
   return (
     <div className={`mk-stage absolute inset-0 ${className}`}>
       <span
@@ -44,7 +68,7 @@ export function ClayPlinth({
           alt={
             alt ||
             product.imageAlts[image] ||
-            `${product.name} ${product.sizeLabel} – unglazed clay, handmade in Khurja`.replace(
+            `${product.name} ${product.sizeLabel} – unglazed clay, handmade`.replace(
               /\s+/g,
               " ",
             )

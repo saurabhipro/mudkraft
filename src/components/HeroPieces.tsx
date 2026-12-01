@@ -97,7 +97,7 @@ export function HeroPieces({
         <div className="text-center lg:text-left">
           <h1 className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-white/[0.06] border border-white/[0.12] text-xs font-normal tracking-[0.08em] text-[#e2c77e]">
             <span className="w-1.5 h-1.5 rounded-full bg-[#e2c77e]" /> Handmade unglazed clay
-            cookware from Khurja
+            cookware
           </h1>
           <h2 className="mt-5 font-display font-normal text-[clamp(2.75rem,6vw,4.75rem)] leading-[0.96]">
             {count} pieces.
@@ -142,7 +142,7 @@ export function HeroPieces({
         <div className="relative mx-auto w-full max-w-[min(100%,34rem)] aspect-square grid place-items-center">
           <TextRing
             className="absolute inset-0 w-full h-full animate-spin-slower"
-            text="HAND THROWN · SLOW FIRED 48 HOURS · UNGLAZED RIVER CLAY · KHURJA, INDIA ·"
+            text="HAND THROWN · SLOW FIRED 48 HOURS · UNGLAZED RIVER CLAY · HANDMADE IN INDIA ·"
             radius={282}
             fontSize={13}
           />

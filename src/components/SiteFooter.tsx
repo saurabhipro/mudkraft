@@ -168,7 +168,7 @@ export function SiteFooter() {
       </div>
 
       <div className="max-w-7xl mx-auto mt-12 pt-6 border-t border-cream/15 flex flex-col md:flex-row items-center justify-between gap-4 text-xs text-cream/60">
-        <div>© {new Date().getFullYear()} Mudkraft Studio · Khurja, India</div>
+        <div>© {new Date().getFullYear()} Mudkraft Studio · India</div>
         <div className="flex items-center gap-4">
           <span className="tracking-[0.3em] uppercase hidden sm:inline">
             Handmade · Slow · Soulful

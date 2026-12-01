@@ -10,7 +10,7 @@ import { HomePage } from "./home-page";
 import { keywordsFor } from "@/lib/keywords";
 
 const DESCRIPTION =
-  "Buy handmade unglazed clay handi, kadai, dahi handi and matka from Khurja. Wood-fired, lab-tested with no lead, cadmium or arsenic. Doorstep delivery across India.";
+  "Buy handmade unglazed clay handi, kadai, dahi handi and matka. Wood-fired, lab-tested with no lead, cadmium or arsenic. Doorstep delivery across India.";
 
 export const metadata: Metadata = {
   keywords: keywordsFor("/"),
