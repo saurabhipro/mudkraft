@@ -1,3 +1,6 @@
+"use client";
+
+import { usePhotoKind } from "@/lib/photo-kind";
 import type { ProductView } from "@/lib/product-view";
 
 /**
@@ -27,9 +30,11 @@ export function ClayPlinth({
 }) {
   const image = src ?? product.cutout ?? product.img;
   const cutout = !src ? Boolean(product.cutout) : src === product.cutout;
-  // A photograph with its own background fills the whole frame; only a cutout
-  // stands on the lit plinth with its shadow.
-  if (image && !cutout) {
+  // A photograph with its own background (a scene) fills the whole frame. Cutouts, and product
+  // shots on plain white, stand whole on the lit plinth: cropping a wide product shot into the
+  // tall arch would cut the piece apart.
+  const kind = usePhotoKind(image, cutout);
+  if (image && !cutout && kind === "scene") {
     return (
       <div className={`mk-stage absolute inset-0 overflow-hidden ${className}`}>
         <img
@@ -38,10 +43,7 @@ export function ClayPlinth({
           alt={
             alt ||
             product.imageAlts[image] ||
-            `${product.name} ${product.sizeLabel} – unglazed clay, handmade`.replace(
-              /\s+/g,
-              " ",
-            )
+            `${product.name} ${product.sizeLabel} – unglazed clay, handmade`.replace(/\s+/g, " ")
           }
           loading={priority ? "eager" : "lazy"}
           className={`absolute inset-0 h-full w-full object-cover transition-transform duration-1000 ease-[var(--ease-clay)] group-hover:scale-[1.04] ${
@@ -68,10 +70,7 @@ export function ClayPlinth({
           alt={
             alt ||
             product.imageAlts[image] ||
-            `${product.name} ${product.sizeLabel} – unglazed clay, handmade`.replace(
-              /\s+/g,
-              " ",
-            )
+            `${product.name} ${product.sizeLabel} – unglazed clay, handmade`.replace(/\s+/g, " ")
           }
           loading={priority ? "eager" : "lazy"}
           className={`absolute left-[14%] ${low ? "top-[30%] h-[56%]" : "top-[16%] h-[68%]"} w-[72%] object-contain object-bottom transition-transform duration-1000 ease-[var(--ease-clay)] group-hover:-translate-y-2 group-hover:scale-[1.04] ${

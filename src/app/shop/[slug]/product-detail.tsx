@@ -6,7 +6,12 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { SiteHeader } from "@/components/SiteHeader";
 import { ArchCrown, ClayPlinth, HoldsBadge } from "@/components/ClayPlinth";
-import { entryVariant, variantLabel, type ProductFamily, type ProductView } from "@/lib/product-view";
+import {
+  entryVariant,
+  variantLabel,
+  type ProductFamily,
+  type ProductView,
+} from "@/lib/product-view";
 import { formatPaise } from "@/lib/money";
 import { CATALOGUE_CODES, catalogueSlug } from "@/lib/catalogue";
 import type { ReviewSummaryView, ReviewView } from "@/lib/review-view";
@@ -16,6 +21,7 @@ import { POLICY } from "@/lib/policy";
 import { toItem, track } from "@/lib/analytics";
 import { ShareButton } from "@/components/ShareButton";
 import { ZoomLens } from "@/components/ZoomLens";
+import { usePhotoKind } from "@/lib/photo-kind";
 import { DeliveryCheck } from "./delivery-check";
 import { ReviewsSection } from "@/components/ReviewsSection";
 import { NeedHelpBand, ProductStorySections } from "@/components/ProductStory";
@@ -75,6 +81,8 @@ export function ProductDetail({
   const [picked, setPicked] = useState({ slug: p.slug, i: 0 });
   const shot = picked.slug === p.slug ? Math.min(picked.i, Math.max(shots.length - 1, 0)) : 0;
   const setShot = (i: number) => setPicked({ slug: p.slug, i });
+  // Scene photos fill the frame; product shots on white stand whole on the plinth (ClayPlinth).
+  const shotKind = usePhotoKind(shots[shot] ?? null, (shots[shot] ?? null) === p.cutout);
 
   // Bikriup says how many are left (99 when it only knows "in stock").
   const soldOut = p.stockQty <= 0;
@@ -201,7 +209,10 @@ export function ProductDetail({
               className="pointer-events-none absolute inset-[9px] mk-arch-top border border-gold/25"
             />
             <ArchCrown className="top-[3.2%] w-[24%]" />
-            <ZoomLens src={shots[shot] ?? null} blend={false}>
+            <ZoomLens
+              src={shots[shot] ?? null}
+              blend={shotKind === "plain" && (shots[shot] ?? null) !== p.cutout}
+            >
               <div className="group relative aspect-[10/11] overflow-hidden mk-arch-top">
                 <ClayPlinth
                   product={p}
@@ -213,8 +224,8 @@ export function ProductDetail({
                   priority
                   low
                 />
-                {/* The caption sits over the empty sky above a cutout; a full photo needs none. */}
-                {p.note && (shots[shot] ?? null) === p.cutout && (
+                {/* The caption sits in the empty space above a piece on the plinth; a scene photo fills it. */}
+                {p.note && shotKind !== "scene" && (
                   <div className="pointer-events-none absolute inset-x-[14%] top-[17%] text-center">
                     {p.category && (
                       <p className="text-[10px] uppercase tracking-[0.4em] text-gold-deep md:text-[11px]">
