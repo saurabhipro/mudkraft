@@ -424,7 +424,16 @@ export function ProductDetail({
                       >
                         <span>{oneName ? "" : size.sizeLabel}</span>
                         <span className={current ? "text-cream" : "text-earth/80"}>
-                          {gone ? "Sold out" : size.price}
+                          {gone ? (
+                            "Sold out"
+                          ) : (
+                            <>
+                              {size.compareAt && (
+                                <s className="mr-1.5 text-[11px] opacity-60">{size.compareAt}</s>
+                              )}
+                              {size.price}
+                            </>
+                          )}
                         </span>
                       </span>
                     </Link>
@@ -790,7 +799,10 @@ function RelatedCard({ family }: { family: ProductFamily }) {
                 {family.sizes.every((size) => size.name === p.name) ? p.name : family.name}
               </Link>
             </h3>
-            <span className="shrink-0 font-display text-2xl text-earth">{p.price}</span>
+            <span className="flex shrink-0 items-baseline gap-2 font-display text-earth">
+              {p.compareAt && <s className="text-sm text-gold-deep">{p.compareAt}</s>}
+              <span className="text-2xl">{p.price}</span>
+            </span>
           </div>
           {p.note && <p className="mt-0.5 truncate font-hand text-lg text-clay-deep">{p.note}</p>}
         </div>
