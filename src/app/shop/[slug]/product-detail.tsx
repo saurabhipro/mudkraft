@@ -344,14 +344,15 @@ export function ProductDetail({
           <div className="mt-7 flex flex-wrap items-center gap-x-4 gap-y-2 animate-fade-up [animation-delay:0.15s]">
             <div className="font-display text-5xl font-medium text-earth">{p.price}</div>
             {p.compareAt && (
-              <div className="font-display text-xl text-gold-deep line-through decoration-1">
+              <div className="font-sans text-2xl font-semibold text-muted-foreground line-through decoration-2 decoration-clay/70 [font-variant-numeric:lining-nums]">
                 {p.compareAt}
               </div>
             )}
             {p.discountPct > 0 && (
-              <span className="mk-tag px-3 py-1.5 text-[11px]">{p.discountPct}% off</span>
+              <span className="mk-off px-3.5 py-2 text-base">{p.discountPct}% off</span>
             )}
           </div>
+          {p.saving && <p className="mt-2 text-[15px] font-bold text-clay">You save {p.saving}</p>}
           <div className="mt-2 text-[11px] tracking-[0.3em] uppercase text-muted-foreground">
             {p.fulfilmentMode === "pickup_only"
               ? "Studio pickup · incl. taxes"

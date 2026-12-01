@@ -828,7 +828,7 @@ export function FamilyCard({ family }: { family: ProductFamily }) {
             <ClayPlinth product={p} />
           </Link>
           {p.discountPct > 0 && !soldOut && (
-            <span className="mk-tag pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 whitespace-nowrap px-3 py-1.5 text-[11px]">
+            <span className="mk-off pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 whitespace-nowrap px-3.5 py-2 text-[15px]">
               {p.discountPct}% off
             </span>
           )}
@@ -865,7 +865,11 @@ export function FamilyCard({ family }: { family: ProductFamily }) {
           <span className="flex items-baseline gap-2 font-display text-earth">
             {onePrice ? (
               <>
-                {p.compareAt && <s className="text-sm text-gold-deep">{p.compareAt}</s>}
+                {p.compareAt && (
+                  <s className="font-sans text-base font-semibold text-muted-foreground decoration-2 decoration-clay/70 [font-variant-numeric:lining-nums]">
+                    {p.compareAt}
+                  </s>
+                )}
                 <span className="text-[1.6rem]">{p.price}</span>
               </>
             ) : (
