@@ -242,6 +242,26 @@ export const TEMPLATES = {
       example: "mudkraft/12/0123456789abcdef",
     },
   },
+  // Bikriup › Sales › Carts › Contact: a shopper left pieces in the cart. {{2}} is what they left
+  // ("2 × Tawa and Handi 2.5"), {{3}} the coupon line or "Your pieces are saved and ready to order."
+  // Same words as Bikriup's analytics.jsx reminderText. The button opens /checkout/back/<token>,
+  // which puts the basket back (and the code in checkout) on any phone.
+  cart_reminder: {
+    name: "mk_cart_reminder",
+    category: "MARKETING",
+    body: "Hi {{1}}, you left {{2}} in your cart. {{3}} Tap below to finish your order.",
+    example: [
+      "Asha",
+      "2 × Clay Tawa and Handi 2.5 L",
+      "Use code COMEBACK5 at checkout for 5% off.",
+    ],
+    button: {
+      type: "url",
+      text: "Finish my order",
+      path: "/checkout/back/{{1}}",
+      example: "eyJpIjpbWyJ0YXdhIiwyXV19",
+    },
+  },
 } as const satisfies Record<string, TemplateDef>;
 
 export type TemplateKey = keyof typeof TEMPLATES;

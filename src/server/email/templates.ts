@@ -932,3 +932,53 @@ export function paymentLinkEmail(data: PaymentLinkEmailData): RenderedEmail {
     ),
   };
 }
+
+// --- Bikriup › Sales › Carts › Contact ---------------------------------------------
+
+export interface CartReminderEmailData {
+  firstName: string;
+  items: Array<{ name: string; qty: number; priceText: string; imageUrl: string | null }>;
+  valueText: string;
+  coupon: { code: string; line: string } | null;
+  backUrl: string;
+}
+
+/** A shopper left pieces in the cart: what they picked, the code if any, one button back. */
+export function cartReminderEmail(data: CartReminderEmailData): RenderedEmail {
+  const rows = data.items
+    .slice(0, 8)
+    .map(
+      (it) => `<tr>
+        ${it.imageUrl ? `<td width="88" style="padding:14px 0;border-bottom:1px solid ${RULE};"><img src="${it.imageUrl}" width="72" height="72" alt="" style="display:block;width:72px;height:72px;object-fit:cover;border-radius:8px;"></td>` : ""}
+        <td style="padding:14px 0;border-bottom:1px solid ${RULE};">
+          <div style="font-size:16px;color:${TEXT};">${escapeHtml(it.name)}</div>
+          <div style="margin-top:4px;font-family:${SANS};font-size:13px;color:${MUTED};">Qty ${it.qty} &middot; ${escapeHtml(it.priceText)} each</div>
+        </td>
+      </tr>`,
+    )
+    .join("");
+  const coupon = data.coupon
+    ? section(
+        `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px dashed ${CLAY};border-radius:8px;"><tr><td align="center" style="padding:16px;">
+           ${label("Your code")}
+           <div style="margin-top:6px;font-family:${SANS};font-size:24px;letter-spacing:3px;font-weight:bold;color:${TEXT};">${escapeHtml(data.coupon.code)}</div>
+           <div style="margin-top:6px;font-size:14px;color:${BODY};">${escapeHtml(data.coupon.line)}</div>
+         </td></tr></table>`,
+        "24px 32px 0",
+      )
+    : "";
+  return {
+    subject: data.coupon
+      ? `Your cart is waiting, with ${data.coupon.code} for you`
+      : "You left something in your cart at Mudkraft",
+    html: layout(
+      "Your cart is waiting",
+      `${intro("Still thinking it over?", `Namaste ${escapeHtml(data.firstName)},`, `You left these in your cart (${escapeHtml(data.valueText)}). They're saved for you: tap below and pick up where you left off.`)}
+       ${section(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows}</table>`, "20px 32px 0")}
+       ${coupon}
+       ${ctaRow(button(data.backUrl, "Finish my order"))}
+       <tr><td style="height:36px;font-size:0;line-height:0;">&nbsp;</td></tr>`,
+      "You are receiving this because you added these pieces to your cart on mudkraft.com.",
+    ),
+  };
+}

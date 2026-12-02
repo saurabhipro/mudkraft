@@ -42,6 +42,16 @@ export interface IncomingMessage {
   video?: { id: string; caption?: string; mime_type?: string };
   document?: { id: string; caption?: string; filename?: string; mime_type?: string };
   order?: { product_items?: Array<{ product_retailer_id: string; quantity: number }> };
+  location?: { latitude?: number; longitude?: number; name?: string; address?: string };
+  contacts?: Array<{ name?: { formatted_name?: string }; phones?: Array<{ phone?: string }> }>;
+  reaction?: { emoji?: string };
+  // Meta's note on a message it could not pass on ("unsupported"), e.g. a view-once photo or a poll.
+  errors?: Array<{
+    code?: number;
+    title?: string;
+    message?: string;
+    error_data?: { details?: string };
+  }>;
 }
 
 const MENU_GAP_MS = 12 * 60 * 60 * 1000;
@@ -93,10 +103,38 @@ function describe(m: IncomingMessage): { kind: ChatKind; text: string } {
     const caption = m.document?.caption?.trim();
     return { kind: "media", text: caption && caption !== name ? `${name}\n${caption}` : name };
   }
-  return {
-    kind: "media",
-    text: `Sent ${m.type === "image" ? "a photo" : m.type === "audio" ? "a voice note" : `a ${m.type}`}`,
-  };
+  if (m.type === "sticker") return { kind: "media", text: "Sent a sticker" };
+  if (m.type === "location") {
+    const l = m.location ?? {};
+    const where = [l.name, l.address].filter(Boolean).join(", ");
+    const map =
+      l.latitude != null && l.longitude != null
+        ? `https://maps.google.com/?q=${l.latitude},${l.longitude}`
+        : "";
+    return { kind: "text", text: ["Shared a location", where, map].filter(Boolean).join("\n") };
+  }
+  if (m.type === "contacts") {
+    const cards = (m.contacts ?? []).map((c) =>
+      [c.name?.formatted_name, ...(c.phones ?? []).map((p) => p.phone)].filter(Boolean).join(" · "),
+    );
+    return { kind: "text", text: ["Shared a contact", ...cards].join("\n") };
+  }
+  if (m.type === "reaction")
+    return {
+      kind: "text",
+      text: m.reaction?.emoji ? `Reacted ${m.reaction.emoji}` : "Removed a reaction",
+    };
+  // WhatsApp's Cloud API does not hand these over at all (no file, no text): a view-once photo or
+  // video, a poll, an event, or a newer kind of message. Say so, so the studio can ask again.
+  if (m.type === "unsupported") {
+    const why = m.errors?.[0]?.error_data?.details || m.errors?.[0]?.title || "";
+    console.warn(`[whatsapp] unsupported message from customer: ${why || "no details"}`);
+    return {
+      kind: "text",
+      text: "Sent something WhatsApp doesn't pass on to business inboxes (a view-once photo or video, a poll or similar). Ask them to send it again as a normal photo or file.",
+    };
+  }
+  return { kind: "media", text: `Sent a ${m.type}` };
 }
 
 export async function handleIncoming(m: IncomingMessage, profileName: string): Promise<void> {
@@ -119,6 +157,9 @@ export async function handleIncoming(m: IncomingMessage, profileName: string): P
   if (pick) return menuChoice(m.from, pick.id, first);
   if (m.interactive?.type === "nfm_reply") return placeOrder(m, profileName);
   if (m.type === "order") return checkout(m.from, cartOf(m), profileName);
+
+  // A reaction (👍 on our message) is logged, not answered.
+  if (m.type === "reaction") return;
 
   const said = m.type === "text" ? (m.text?.body ?? "").trim() : "";
   // "Type MENU any time": it works even while the studio is answering, and gives the chat back to the bot.
