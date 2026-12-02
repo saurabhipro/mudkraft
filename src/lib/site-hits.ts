@@ -172,6 +172,55 @@ function session(isPageView: boolean): { s: Session; landing: boolean } {
   return { s, landing };
 }
 
+/**
+ * What the browser can say about the device without asking: phone model and OS version (Chrome and
+ * Edge give these through client hints; Safari and Firefox do not), language, screen and connection.
+ * The hints come back asynchronously, so they are kept for the next hits.
+ */
+const DEVICE_KEY = "mk.dev";
+let hints: { model?: string; osv?: string } | null = null;
+function deviceHints(): { model?: string; osv?: string } {
+  if (hints) return hints;
+  try {
+    hints = JSON.parse(store()?.getItem(DEVICE_KEY) || "null");
+  } catch {
+    hints = null;
+  }
+  if (hints) return hints;
+  hints = {};
+  const uad = (
+    navigator as Navigator & {
+      userAgentData?: { getHighEntropyValues?: (k: string[]) => Promise<Record<string, string>> };
+    }
+  ).userAgentData;
+  void uad
+    ?.getHighEntropyValues?.(["model", "platformVersion"])
+    .then((v) => {
+      hints = { model: v.model || "", osv: v.platformVersion || "" };
+      try {
+        store()?.setItem(DEVICE_KEY, JSON.stringify(hints));
+      } catch {
+        // fine without
+      }
+    })
+    .catch(() => {});
+  return hints;
+}
+
+function deviceInfo() {
+  const conn = (navigator as Navigator & { connection?: { type?: string; effectiveType?: string } })
+    .connection;
+  const net = conn?.type === "wifi" ? "wifi" : conn?.effectiveType || "";
+  const w = Math.round(window.screen?.width || 0);
+  const h = Math.round(window.screen?.height || 0);
+  return {
+    ...deviceHints(),
+    lang: (navigator.language || "").slice(0, 20),
+    scr: w && h ? `${w}x${h}` : "",
+    net,
+  };
+}
+
 /** Sends one page view or event. Safe to call anywhere; does nothing on the server or for bots. */
 export function sendHit(event: HitEvent, extra: HitExtra = {}): void {
   if (typeof window === "undefined") return;
@@ -196,6 +245,7 @@ export function sendHit(event: HitEvent, extra: HitExtra = {}): void {
       paid: s.paid,
       tz: Intl.DateTimeFormat().resolvedOptions().timeZone || "",
       screen: Math.min(window.screen?.width || 0, window.innerWidth || 0),
+      ...deviceInfo(),
       ...extra,
       at: new Date().toISOString(),
     });
@@ -210,6 +260,19 @@ export function sendHit(event: HitEvent, extra: HitExtra = {}): void {
     }
   } catch {
     // Counting must never break the page.
+  }
+}
+
+/**
+ * This browser's visitor id (the one page views carry), so a contact typed at checkout can be
+ * matched to the basket in Bikriup › Analytics › Carts. "" on the server or for opted-out browsers.
+ */
+export function visitorId(): string {
+  if (typeof window === "undefined") return "";
+  try {
+    return optedOut() ? "" : visitor().id;
+  } catch {
+    return "";
   }
 }
 

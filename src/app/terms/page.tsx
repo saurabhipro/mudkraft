@@ -40,7 +40,7 @@ const SECTIONS: Section[] = [
     heading: "Who you are buying from",
     body: (
       <p>
-        This website is run by Mudkraft, a slow craft studio in Khurja, Uttar Pradesh, India. By
+        This website is run by Mudkraft, an online slow craft studio in India. By
         placing an order or booking a workshop with us, you agree to these terms.
       </p>
     ),

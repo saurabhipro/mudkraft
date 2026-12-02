@@ -16,9 +16,9 @@ export const metadata: Metadata = {
 };
 
 /**
- * Anyone can check out, signed in or as a guest. A signed-out shopper is asked once,
- * in a popup, to sign in: it keeps their orders together, and earns the first-order
- * offer (its own Bikriup coupon, not the signup popup's), which checkout then applies by itself.
+ * Anyone can check out, signed in or as a guest. Signing in is a small link on the form, never a
+ * popup: it keeps orders together and earns the first-order offer (its own Bikriup coupon, not the
+ * signup popup's), which checkout then applies by itself.
  */
 export default async function CheckoutPage() {
   const session = await getSession();
@@ -46,7 +46,7 @@ export default async function CheckoutPage() {
         </h1>
         <p className="mt-4 max-w-xl text-foreground/80">
           {!session
-            ? "Add where it's going, then see delivery and choose how to pay. No account needed."
+            ? "Mobile number and PIN code first. Then see when it arrives and how to pay. No account needed."
             : saved
               ? "Good to see you again. We've filled in your saved address — change anything that has moved."
               : "Where should these travel? Add your delivery address once and we'll remember it for next time."}

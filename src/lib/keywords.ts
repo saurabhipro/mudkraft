@@ -9,7 +9,7 @@ import type { ProductView } from "@/lib/product-view";
  * short and true to its page: a long list repeated across pages reads as keyword stuffing.
  */
 
-const BRAND = ["Mudkraft", "Mudkraft clay", "Khurja pottery"];
+const BRAND = ["Mudkraft", "Mudkraft clay"];
 
 export const KEYWORDS: Record<string, string[]> = {
   "/": [
@@ -92,7 +92,6 @@ export const KEYWORDS: Record<string, string[]> = {
     "pottery workshop",
     "pottery class",
     "wheel throwing class",
-    "Khurja pottery workshop",
     "learn pottery",
     "Mudkraft workshops",
   ],
@@ -113,7 +112,7 @@ export const KEYWORDS: Record<string, string[]> = {
     "CGCRI clay test",
     "Mudkraft soil report",
   ],
-  "/videos": ["pottery videos", "potter's wheel", "how clay pots are made", "Khurja pottery", "Mudkraft videos"],
+  "/videos": ["pottery videos", "potter's wheel", "how clay pots are made", "Mudkraft videos"],
   "/journal": [
     "clay cooking guide",
     "clay cookware care",

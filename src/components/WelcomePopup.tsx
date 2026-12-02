@@ -169,7 +169,7 @@ export function WelcomePopup() {
             ))}
           </div>
           <div className="absolute left-7 right-7 top-7 hidden md:block">
-            <p className="text-[11px] uppercase tracking-[0.2em] text-muted-foreground">Mudkraft · Khurja</p>
+            <p className="text-[11px] uppercase tracking-[0.2em] text-muted-foreground">Mudkraft · Handmade clay</p>
             <p className="mt-2.5 font-hand text-[26px] leading-tight text-clay-deep">Seven generations of clay, one kiln.</p>
           </div>
           <span className="absolute right-4 top-5 flex h-[70px] w-[70px] rotate-[-8deg] flex-col items-center justify-center rounded-full bg-earth leading-none text-cream md:right-6 md:top-[118px] md:h-24 md:w-24">

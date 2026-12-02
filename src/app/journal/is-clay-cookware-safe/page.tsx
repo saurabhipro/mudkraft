@@ -8,7 +8,7 @@ export const metadata = articleMetadata(a.href, a.title, a.description);
 const FAQS: ArticleFaq[] = [
   {
     q: "What did the lab test in your clay?",
-    a: "The Central Glass & Ceramic Research Institute tested our Khurja river clay for pH, composition, water absorption and the heavy metals lead, cadmium and arsenic. Lead, cadmium and arsenic were not detected above the lab's detection limits, and the pH was 7.2.",
+    a: "The Central Glass & Ceramic Research Institute tested our river clay for pH, composition, water absorption and the heavy metals lead, cadmium and arsenic. Lead, cadmium and arsenic were not detected above the lab's detection limits, and the pH was 7.2.",
   },
   {
     q: "Is there any glaze or paint on a Mudkraft pot?",
@@ -48,7 +48,7 @@ export default function Page() {
 
       <H2>What our lab report found</H2>
       <P>
-        Our river clay from Khurja was tested by the Central Glass &amp; Ceramic Research Institute (CGCRI). The numbers
+        Our river clay was tested by the Central Glass &amp; Ceramic Research Institute (CGCRI). The numbers
         that matter most:
       </P>
       <UL>

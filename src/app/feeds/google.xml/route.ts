@@ -98,7 +98,7 @@ export async function GET() {
   <channel>
     <title>Mudkraft</title>
     <link>${SITE_URL}</link>
-    <description>${esc(`Handmade unglazed clay cookware from Khurja. ${deliveryText(delivery)}.`)}</description>
+    <description>${esc(`Handmade unglazed clay cookware. ${deliveryText(delivery)}.`)}</description>
 ${items.join("\n")}
   </channel>
 </rss>

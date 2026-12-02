@@ -6,7 +6,12 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { SiteHeader } from "@/components/SiteHeader";
 import { ArchCrown, ClayPlinth, HoldsBadge } from "@/components/ClayPlinth";
-import { variantLabel, type ProductFamily, type ProductView } from "@/lib/product-view";
+import {
+  entryVariant,
+  variantLabel,
+  type ProductFamily,
+  type ProductView,
+} from "@/lib/product-view";
 import { formatPaise } from "@/lib/money";
 import { CATALOGUE_CODES, catalogueSlug } from "@/lib/catalogue";
 import type { ReviewSummaryView, ReviewView } from "@/lib/review-view";
@@ -16,6 +21,7 @@ import { POLICY } from "@/lib/policy";
 import { toItem, track } from "@/lib/analytics";
 import { ShareButton } from "@/components/ShareButton";
 import { ZoomLens } from "@/components/ZoomLens";
+import { usePhotoKind } from "@/lib/photo-kind";
 import { DeliveryCheck } from "./delivery-check";
 import { ReviewsSection } from "@/components/ReviewsSection";
 import { NeedHelpBand, ProductStorySections } from "@/components/ProductStory";
@@ -75,6 +81,8 @@ export function ProductDetail({
   const [picked, setPicked] = useState({ slug: p.slug, i: 0 });
   const shot = picked.slug === p.slug ? Math.min(picked.i, Math.max(shots.length - 1, 0)) : 0;
   const setShot = (i: number) => setPicked({ slug: p.slug, i });
+  // Scene photos fill the frame; product shots on white stand whole on the plinth (ClayPlinth).
+  const shotKind = usePhotoKind(shots[shot] ?? null, (shots[shot] ?? null) === p.cutout);
 
   // Bikriup says how many are left (99 when it only knows "in stock").
   const soldOut = p.stockQty <= 0;
@@ -201,19 +209,23 @@ export function ProductDetail({
               className="pointer-events-none absolute inset-[9px] mk-arch-top border border-gold/25"
             />
             <ArchCrown className="top-[3.2%] w-[24%]" />
-            <ZoomLens src={shots[shot] ?? null} blend={(shots[shot] ?? null) !== p.cutout}>
+            <ZoomLens
+              src={shots[shot] ?? null}
+              blend={shotKind === "plain" && (shots[shot] ?? null) !== p.cutout}
+            >
               <div className="group relative aspect-[10/11] overflow-hidden mk-arch-top">
                 <ClayPlinth
                   product={p}
                   src={shots[shot] ?? null}
                   alt={
                     p.imageAlts[shots[shot] ?? ""] ||
-                    `${productSeo(p).label} – unglazed clay, handmade in Khurja (photo ${shot + 1})`
+                    `${productSeo(p).label} – unglazed clay, handmade (photo ${shot + 1})`
                   }
                   priority
                   low
                 />
-                {p.note && (
+                {/* The caption sits in the empty space above a piece on the plinth; a scene photo fills it. */}
+                {p.note && shotKind !== "scene" && (
                   <div className="pointer-events-none absolute inset-x-[14%] top-[17%] text-center">
                     {p.category && (
                       <p className="text-[10px] uppercase tracking-[0.4em] text-gold-deep md:text-[11px]">
@@ -332,14 +344,15 @@ export function ProductDetail({
           <div className="mt-7 flex flex-wrap items-center gap-x-4 gap-y-2 animate-fade-up [animation-delay:0.15s]">
             <div className="font-display text-5xl font-medium text-earth">{p.price}</div>
             {p.compareAt && (
-              <div className="font-display text-xl text-gold-deep line-through decoration-1">
+              <div className="font-sans text-2xl font-semibold text-muted-foreground line-through decoration-2 decoration-clay/70 [font-variant-numeric:lining-nums]">
                 {p.compareAt}
               </div>
             )}
             {p.discountPct > 0 && (
-              <span className="mk-tag px-3 py-1.5 text-[11px]">{p.discountPct}% off</span>
+              <span className="mk-off px-3.5 py-2 text-base">{p.discountPct}% off</span>
             )}
           </div>
+          {p.saving && <p className="mt-2 text-[15px] font-bold text-clay">You save {p.saving}</p>}
           <div className="mt-2 text-[11px] tracking-[0.3em] uppercase text-muted-foreground">
             {p.fulfilmentMode === "pickup_only"
               ? "Studio pickup · incl. taxes"
@@ -412,7 +425,16 @@ export function ProductDetail({
                       >
                         <span>{oneName ? "" : size.sizeLabel}</span>
                         <span className={current ? "text-cream" : "text-earth/80"}>
-                          {gone ? "Sold out" : size.price}
+                          {gone ? (
+                            "Sold out"
+                          ) : (
+                            <>
+                              {size.compareAt && (
+                                <s className="mr-1.5 text-[11px] opacity-60">{size.compareAt}</s>
+                              )}
+                              {size.price}
+                            </>
+                          )}
                         </span>
                       </span>
                     </Link>
@@ -718,10 +740,7 @@ export function ProductDetail({
 
 /** A related piece: plinth photo, sizes, measurements, share, and a one-tap add. */
 function RelatedCard({ family }: { family: ProductFamily }) {
-  const [slug, setSlug] = useState(() => {
-    const sizes = [...family.sizes].reverse();
-    return (sizes.find((size) => size.stockQty > 0) ?? sizes[0]).slug;
-  });
+  const [slug, setSlug] = useState(() => entryVariant(family).slug);
   const [added, setAdded] = useState(false);
   const p = family.sizes.find((size) => size.slug === slug) ?? family.sizes[0];
   const soldOut = p.stockQty <= 0;
@@ -764,7 +783,7 @@ function RelatedCard({ family }: { family: ProductFamily }) {
       <div className="flex min-w-0 flex-1 flex-col gap-2.5 px-1.5 pb-1 sm:px-0 sm:py-1 sm:pr-1">
         <div className="flex items-center justify-between gap-2">
           <span className="truncate text-[10.5px] uppercase tracking-[0.16em] text-muted-foreground">
-            {[p.category, "Khurja clay"].filter(Boolean).join(" · ")}
+            {[p.category, "River clay"].filter(Boolean).join(" · ")}
           </span>
           <ShareButton
             title={`${p.name} ${p.sizeLabel}`.trim()}
@@ -781,7 +800,10 @@ function RelatedCard({ family }: { family: ProductFamily }) {
                 {family.sizes.every((size) => size.name === p.name) ? p.name : family.name}
               </Link>
             </h3>
-            <span className="shrink-0 font-display text-2xl text-earth">{p.price}</span>
+            <span className="flex shrink-0 items-baseline gap-2 font-display text-earth">
+              {p.compareAt && <s className="text-sm text-gold-deep">{p.compareAt}</s>}
+              <span className="text-2xl">{p.price}</span>
+            </span>
           </div>
           {p.note && <p className="mt-0.5 truncate font-hand text-lg text-clay-deep">{p.note}</p>}
         </div>

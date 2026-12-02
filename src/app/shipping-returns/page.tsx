@@ -47,7 +47,7 @@ export default async function ShippingReturnsPage() {
           <ShareButton title="Shipping & Returns — Mudkraft" text="How Mudkraft ships and stands behind every piece." />
         </div>
         <p className="mt-5 text-lg leading-relaxed text-foreground/80 max-w-2xl">
-          Every piece is hand-thrown, sun-dried, and wood-fired in Khurja. We pack each vessel in
+          Every piece is hand-thrown, sun-dried, and wood-fired. We pack each vessel in
           {POLICY.packing} so it reaches you the way it left the
           studio.
         </p>

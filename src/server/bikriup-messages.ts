@@ -4,6 +4,7 @@ import { sendEmail } from "@/server/email/client";
 import {
   broadcastEmail,
   brochureEmail,
+  cartReminderEmail,
   paymentReminderEmail,
   quotationEmail,
 } from "@/server/email/templates";
@@ -18,6 +19,8 @@ import { TEMPLATE_LANGUAGE, TEMPLATES, type TemplateDef } from "@/server/whatsap
  *   reminder.send  — People › Udhaar: one payment reminder (mk_payment_reminder + email) with
  *                    the customer's pay link.
  *   prospect.email — People › Prospects: the brochure emailed to one business, PDF attached
+ *   cart.remind    — Sales › Carts › Contact: a reminder to finish the order (mk_cart_reminder
+ *                    and/or email) with a link that puts the basket back. Each one reported back.
  *   quote.email    — People › Leads: a quotation emailed with its PDF attached (the WhatsApp copy
  *                    comes as a chat.reply with template "quotation").
  *
@@ -360,5 +363,82 @@ export async function sendQuotationEmail(q: QuoteEmailEvent | undefined) {
     });
   } catch (error) {
     console.error("[quote] status report failed:", error);
+  }
+}
+
+/** Sales › Carts › Contact: Bikriup's cart.remind event, one entry per person per channel. */
+export interface CartRemindEvent {
+  recipients: Array<{
+    remind_id: number;
+    channel: "whatsapp" | "email";
+    phone: string;
+    email: string;
+    first_name: string;
+    items: Array<{ name: string; qty: number; price_text: string; image?: string }>;
+    items_text: string;
+    value_text: string;
+    coupon: { code: string; line: string } | null;
+    back: string;
+  }>;
+}
+
+export async function sendCartReminders(ev: CartRemindEvent | undefined) {
+  const list = (ev?.recipients ?? []).filter((r) => r?.remind_id > 0).slice(0, 200);
+  if (!list.length) return;
+  const results: Array<{
+    remind_id: number;
+    status: "sent" | "failed";
+    error?: string;
+    ext_id?: string;
+  }> = [];
+  await eachLimited(list, 3, async (r) => {
+    // The token is base64url from Bikriup; anything else would break the link.
+    const back = /^[A-Za-z0-9_-]{4,1800}$/.test(r.back || "") ? r.back : "";
+    if (r.channel === "whatsapp") {
+      const sent = await sendRaw(
+        r.phone,
+        templateMessage(
+          TEMPLATES.cart_reminder,
+          [
+            r.first_name || "there",
+            r.items_text || "your pieces",
+            r.coupon?.line || "Your pieces are saved and ready to order.",
+          ],
+          back || "x",
+        ),
+      );
+      results.push(
+        sent.ok
+          ? { remind_id: r.remind_id, status: "sent", ext_id: sent.id }
+          : { remind_id: r.remind_id, status: "failed", error: sent.error },
+      );
+      return;
+    }
+    const mail = cartReminderEmail({
+      firstName: r.first_name || "there",
+      items: (r.items ?? []).map((i) => ({
+        name: i.name,
+        qty: i.qty,
+        priceText: i.price_text,
+        imageUrl: /^https:\/\//.test(i.image ?? "") ? (i.image as string) : null,
+      })),
+      valueText: r.value_text,
+      coupon: r.coupon,
+      backUrl: back ? `${SITE_URL}/checkout/back/${back}` : SITE_URL,
+    });
+    const ok = r.email
+      ? await sendEmail({ to: r.email, subject: mail.subject, html: mail.html })
+      : false;
+    results.push(
+      ok
+        ? { remind_id: r.remind_id, status: "sent" }
+        : { remind_id: r.remind_id, status: "failed", error: "The mail server did not take it" },
+    );
+  });
+  if (!bikriupEnabled()) return;
+  try {
+    await bikriup("/carts/status", { method: "POST", body: { results } });
+  } catch (error) {
+    console.error("[cart] status report failed:", error);
   }
 }

@@ -6,10 +6,12 @@ import { SITE_URL } from "@/lib/seo";
 import { orderToken, verifyBikriupSignature } from "@/server/bikriup";
 import {
   sendBroadcast,
+  sendCartReminders,
   sendPaymentReminder,
   sendProspectBrochure,
   sendQuotationEmail,
   type BroadcastEvent,
+  type CartRemindEvent,
   type ProspectEmailEvent,
   type QuoteEmailEvent,
   type ReminderEvent,
@@ -52,6 +54,7 @@ import { TEMPLATE_LANGUAGE, TEMPLATES, type TemplateDef } from "@/server/whatsap
  *   chat.import     — bring in the Page's earlier Messenger chats
  *   broadcast.send  — Grow › Broadcasts: a batch of people for WhatsApp / email
  *   reminder.send   — People › Udhaar: one payment reminder with the pay link
+ *   cart.remind     — Sales › Carts › Contact: reminders to finish an order (WhatsApp / email)
  *   quote.email     — People › Leads: a quotation emailed with its PDF attached
  *   prospect.email  — People › Prospects: the brochure emailed to one business (sent once per delivery id)
  *   paylink.create / .cancel / .check / .email — Orders › Payment link: a Razorpay link for what
@@ -393,6 +396,8 @@ export async function POST(request: Request) {
 
   if (body.event === "catalog.changed") {
     revalidateTag(CACHE_TAGS.products, IMMEDIATELY);
+    // Switching to or from "Delivery included" in Bikriup moves every price and the delivery wording.
+    revalidateTag(CACHE_TAGS.deliveryTerms, IMMEDIATELY);
     const slugs = body.data?.slugs ?? [];
     for (const slug of slugs) {
       revalidateTag(CACHE_TAGS.product(slug), IMMEDIATELY);
@@ -493,6 +498,13 @@ export async function POST(request: Request) {
   ) {
     void payLinkJob(body.data).catch((error) => {
       console.error(`[paylink] ${body.event} failed:`, error);
+    });
+  }
+
+  // A reminder must go once: a resent delivery (slow answer) is ignored.
+  if (body.event === "cart.remind" && (await firstDelivery(request, body))) {
+    void sendCartReminders(body.data as unknown as CartRemindEvent).catch((error) => {
+      console.error("[cart] remind failed:", error);
     });
   }
 

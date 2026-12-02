@@ -59,6 +59,8 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   // Self-hosted on the Bikriup VM: `next build` writes a self-contained server to .next/standalone.
   output: "standalone",
+  // Reads the IP-to-city databases from disk at run time (src/server/geoip.ts).
+  serverExternalPackages: ["maxmind"],
   experimental: {
     // The custom-piece form sends up to three reference pictures, made small in the browser first.
     serverActions: { bodySizeLimit: "5mb" },

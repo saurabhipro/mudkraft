@@ -20,6 +20,8 @@ export interface ProductView {
   pricePaise: number;
   /** Struck-through MRP, display-ready. Null when there is none. */
   compareAt: string | null;
+  /** What the buyer saves against the struck price, display-ready ("₹120"). Null when nothing. */
+  saving: string | null;
   /** Pieces left; 0 means sold out. Bikriup reports a large number when stock is plentiful. */
   stockQty: number;
   /** Whole-number percentage off the MRP; 0 when there is none. */
@@ -138,6 +140,10 @@ export function toProductView(product: SourceProduct): ProductView {
         ? Math.round((1 - product.pricePaise / product.compareAtPaise) * 100)
         : 0,
     compareAt: product.compareAtPaise ? formatPaise(product.compareAtPaise) : null,
+    saving:
+      product.compareAtPaise && product.compareAtPaise > product.pricePaise
+        ? formatPaise(product.compareAtPaise - product.pricePaise)
+        : null,
     img: primary ? cloudinaryUrl({ publicId: primary.publicId, version: primary.version }) : null,
     cutout: cutout ? cloudinaryUrl({ publicId: cutout.publicId, version: cutout.version }) : null,
     gallery: product.images
@@ -239,4 +245,13 @@ export function variantLabel(variant: ProductView, family: ProductView[]): strin
   const oneName = family.every((v) => v.name === variant.name);
   if (oneName) return variant.sizeLabel || "One size";
   return variant.sizeLabel ? `${variant.name} · ${variant.sizeLabel}` : variant.name;
+}
+
+/**
+ * The variant a card opens on: the cheapest one in stock, so the "from" price on the
+ * card is the price the shopper lands on. Falls back to the cheapest when all are sold out.
+ */
+export function entryVariant(family: ProductFamily): ProductView {
+  const byPrice = [...family.sizes].sort((a, b) => a.pricePaise - b.pricePaise);
+  return byPrice.find((size) => size.stockQty > 0) ?? byPrice[0];
 }

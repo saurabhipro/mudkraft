@@ -2,7 +2,7 @@
 
 import { randomBytes, randomUUID } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { z } from "zod";
 
 import { COD_REGION_LABEL, isCodEligible } from "@/lib/serviceability";
@@ -105,6 +105,8 @@ const checkoutSchema = z.object({
   method: z.enum(["gateway", "whatsapp", "cod"]),
   /** The welcome code (or any shop code). Bikriup checks it, and once-per-number, again. */
   coupon: z.string().trim().max(40).default(""),
+  /** Ticked "email me with news and offers": on the subscriber list, and a code for the next order. */
+  subscribe: z.boolean().default(false),
   items: z.array(lineSchema).min(1, "Your basket is empty").max(MAX_LINES),
 });
 
@@ -379,6 +381,7 @@ async function placeBikriupOrder(
   }
 
   const token = orderToken(created.order_no, created.phone);
+  const nextOrderOffer = d.subscribe ? await subscribeFromCheckout(d) : null;
   await sendOrderConfirmationEmail({
     to: d.email,
     customerName: d.name,
@@ -402,6 +405,7 @@ async function placeBikriupOrder(
       state: d.state,
       postalCode: d.postalCode,
     },
+    ...(nextOrderOffer ? { extras: { nextOrderOffer } } : {}),
   });
   // A COD order comes back already confirmed (Bikriup confirms it at once), and the confirmed
   // message with the invoice follows from the webhook: no separate "received" message then.
@@ -423,6 +427,46 @@ async function placeBikriupOrder(
   }
 
   return { ok: true, token, method: d.method };
+}
+
+/**
+ * "Email me with news and offers" was ticked: the buyer goes on Bikriup's subscriber list with the
+ * email, mobile and name the order brought, and gets the welcome code (Bikriup › Coupons › Website
+ * offers) in the confirmation email, for the next order. No code when they have already used it
+ * (this order included). Best effort: never stops the order.
+ */
+async function subscribeFromCheckout(
+  d: z.infer<typeof checkoutSchema>,
+): Promise<{ code: string; percent: number } | null> {
+  const forwardedFor = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim();
+  const [listed, signup] = await Promise.allSettled([
+    bikriup("/subscribers", {
+      method: "POST",
+      body: {
+        email: d.email,
+        phone: d.phone,
+        name: d.name,
+        source: "checkout",
+        status: "subscribed",
+      },
+    }),
+    bikriup<{ coupon: { code: string; percent: number } | null; coupon_used: boolean }>(
+      "/customers",
+      {
+        method: "POST",
+        body: { name: d.name, phone: d.phone, email: d.email, opt_in: true },
+        forwardedFor,
+      },
+    ),
+  ]);
+  if (listed.status === "rejected")
+    console.error(`[bikriup] checkout subscriber failed: ${describeError(listed.reason)}`);
+  if (signup.status === "rejected") {
+    console.error(`[bikriup] checkout signup failed: ${describeError(signup.reason)}`);
+    return null;
+  }
+  const { coupon, coupon_used } = signup.value;
+  return coupon && !coupon_used ? { code: coupon.code, percent: coupon.percent } : null;
 }
 
 // ---------------------------------------------------------------------------

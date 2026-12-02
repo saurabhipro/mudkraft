@@ -317,6 +317,22 @@
     letter-spacing: 0.16em;
     box-shadow: inset 0 0 0 1px var(--clay), inset 0 0 0 2px oklch(0.731 0.115 85 / 0.7);
   }
+  /* The "% off" badge: plain bold sans and lining figures, so the number reads at a glance. */
+  .mk-off {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3em;
+    border-radius: 999px;
+    background: var(--clay);
+    color: #fff;
+    font-family: var(--font-sans);
+    font-weight: 800;
+    font-variant-numeric: lining-nums tabular-nums;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    line-height: 1;
+    box-shadow: 0 0 0 2px oklch(0.731 0.115 85 / 0.85), 0 6px 16px -6px oklch(0.31 0.1 21 / 0.55);
+  }
   /* A gold rule with a diamond at its heart. */
   .mk-ornament {
     display: flex;

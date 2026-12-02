@@ -20,8 +20,12 @@ export type DeliveryQuote =
       onePrice?: boolean;
       /** What the shop charges for delivery when not on live courier prices (0 = nothing). */
       deliveryPaise?: number;
-      /** The applied coupon includes delivery (say "Included", never "Free"). */
+      /** The applied coupon includes delivery: nothing is added for it. */
       included?: boolean;
+      /** Cash on delivery for this basket: offered, its fixed charge (0: none), and the total then. */
+      cod?: { available: boolean; feePaise: number; totalPaise: number };
+      /** The shop (or a product) sets a fixed COD charge, so `cod` holds before any PIN code. */
+      codFixed?: boolean;
     }
   | {
       mode: "live";
@@ -40,6 +44,8 @@ export type DeliveryQuote =
       from: string;
       parcels: { from: string; deliveryPaise: number; courier: string }[];
       cod: { available: boolean; feePaise: number; deliveryPaise: number; totalPaise: number };
+      /** A fixed COD charge: `cod` is known before the PIN code (otherwise only after). */
+      codFixed: boolean;
     };
 
 const quoteSchema = z.object({
@@ -72,6 +78,8 @@ interface BkQuote {
   };
   place?: { city: string; state: string } | null;
   cod?: { available: boolean; fee: number; delivery: number; total: number };
+  /** A fixed COD charge (₹), known before any PIN code; null: the courier's fee, if any. */
+  cod_fixed?: number | null;
   price_display?: "one" | "breakup";
   delivery_included?: boolean;
 }
@@ -100,6 +108,16 @@ export async function deliveryQuote(input: unknown): Promise<DeliveryQuote> {
         onePrice: q.price_display === "one",
         deliveryPaise: paise(q.delivery),
         included: Boolean(q.delivery_included),
+        codFixed: q.cod_fixed !== null && q.cod_fixed !== undefined,
+        ...(q.cod
+          ? {
+              cod: {
+                available: Boolean(q.cod.available),
+                feePaise: paise(q.cod.fee),
+                totalPaise: paise(q.cod.total),
+              },
+            }
+          : {}),
       };
     return {
       mode: "live",
@@ -118,6 +136,7 @@ export async function deliveryQuote(input: unknown): Promise<DeliveryQuote> {
         deliveryPaise: paise(p.delivery),
         courier: p.courier ?? "",
       })),
+      codFixed: q.cod_fixed !== null && q.cod_fixed !== undefined,
       cod: {
         available: Boolean(q.cod?.available),
         feePaise: paise(q.cod?.fee),
@@ -142,6 +161,8 @@ export type DeliveryCheck =
       deliveryPaise: number;
       eta: string;
       cod: boolean;
+      /** What cash on delivery adds (0: nothing). */
+      codFeePaise: number;
       onePrice: boolean;
     };
 
@@ -156,6 +177,7 @@ export async function checkDelivery(slug: string, pincode: string): Promise<Deli
       deliveryPaise: 0,
       eta: "",
       cod: false,
+      codFeePaise: 0,
       onePrice: false,
     };
   }
@@ -167,6 +189,7 @@ export async function checkDelivery(slug: string, pincode: string): Promise<Deli
       delivery?: number;
       etd?: string;
       cod?: boolean;
+      cod_fee?: number;
       price_display?: "one" | "breakup";
     }>("/delivery-check", {
       method: "POST",
@@ -180,6 +203,7 @@ export async function checkDelivery(slug: string, pincode: string): Promise<Deli
       deliveryPaise: paise(out.delivery),
       eta: out.etd ?? "",
       cod: Boolean(out.cod),
+      codFeePaise: paise(out.cod_fee),
       onePrice: out.price_display === "one",
     };
   } catch (error) {
@@ -191,6 +215,7 @@ export async function checkDelivery(slug: string, pincode: string): Promise<Deli
         deliveryPaise: 0,
         eta: "",
         cod: false,
+        codFeePaise: 0,
         onePrice: false,
       };
     }

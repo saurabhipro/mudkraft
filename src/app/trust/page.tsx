@@ -33,7 +33,7 @@ const SECTIONS: Section[] = [
     heading: "Who runs this site",
     body: (
       <p>
-        This page is maintained by the Mudkraft studio team in Khurja, India, to answer common
+        This page is maintained by the Mudkraft studio team to answer common
         questions about how we handle your data and orders. It describes our current practices —
         it is not a third-party certification.
       </p>

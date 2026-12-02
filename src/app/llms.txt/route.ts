@@ -18,7 +18,7 @@ export async function GET() {
   const lines = [
     "# Mudkraft",
     "",
-    "> Handmade unglazed clay cookware and matkas from river clay, made in Khurja and fired for 48 hours in a wood kiln. Lab-tested: no lead, cadmium or arsenic found.",
+    "> Handmade unglazed clay cookware and matkas from river clay, made by hand and fired for 48 hours in a wood kiln. Lab-tested: no lead, cadmium or arsenic found.",
     "",
     "- An online store: orders are taken on the website 24x7 and ship from our warehouses.",
     `- ${deliveryText(delivery)}. ${POLICY.cod}`,

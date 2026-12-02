@@ -55,7 +55,7 @@ const experiences = [
     price: "on request",
     lines: [
       "Team hand-building + wheel rotations",
-      "Talk on slow craft & Khurja heritage",
+      "Talk on slow craft & pottery heritage",
       "Custom branded pieces post-firing",
     ],
   },
@@ -127,7 +127,7 @@ export function WorkshopsPage() {
             </h1>
             <p className="mt-8 max-w-xl text-lg text-muted-foreground leading-relaxed">
               We host pottery workshops for schools, birthdays, private parties and
-              corporate offsites — inside our Khurja studio, or on-site anywhere in India.
+              corporate offsites — on-site anywhere in India.
               Every session begins with river clay and ends with a piece you shaped yourself.
             </p>
             <div className="mt-10 flex flex-wrap items-center gap-4">

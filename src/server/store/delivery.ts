@@ -5,6 +5,7 @@ import { DEFAULT_DELIVERY, type DeliveryTerms } from "@/lib/delivery";
 import { rupeesToPaise } from "@/lib/money";
 
 import { bikriup, bikriupEnabled } from "../bikriup";
+import { CACHE_TAGS } from "./tags";
 
 type BkShop = { price_display?: "one" | "breakup"; delivery_fee?: number; free_delivery_above?: number };
 
@@ -28,7 +29,10 @@ async function readTerms(): Promise<DeliveryTerms> {
   }
 }
 
-/** Ten minutes: a change in Bikriup's delivery settings reaches the site and the feed within that. */
+/**
+ * Cleared by Bikriup's catalog.changed webhook, which it sends when the delivery price mode or the
+ * included charge changes (every price moves with it); ten minutes is only the fallback.
+ */
 export const getDeliveryTerms = cache(
-  unstable_cache(readTerms, ["bikriup-delivery-terms"], { revalidate: 600 }),
+  unstable_cache(readTerms, ["bikriup-delivery-terms"], { revalidate: 600, tags: [CACHE_TAGS.deliveryTerms] }),
 );

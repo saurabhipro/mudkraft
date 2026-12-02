@@ -104,7 +104,7 @@ const BENEFITS: Benefit[] = [
     eyebrow: "04 — Everyday",
     title: "Plastic-free, power-free",
     body:
-      "A matka holds your drinking water with no plastic and no power. Each piece is hand-thrown in Khurja, so no two are exactly alike.",
+      "A matka holds your drinking water with no plastic and no power. Each piece is hand-thrown, so no two are exactly alike.",
     points: [
       "Unglazed river clay, made by hand",
       "Breakage cover: free replacement if it arrives broken",

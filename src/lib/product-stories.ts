@@ -58,7 +58,7 @@ export interface ProductStory {
 }
 
 const COOK_DETAILS = [
-  { label: "Material", value: "Khurja river clay, unglazed" },
+  { label: "Material", value: "River clay, unglazed" },
   { label: "Cooks on", value: "Gas and chulha, low to medium flame. Not induction." },
 ];
 
@@ -95,7 +95,7 @@ const STORIES: Array<{ match: RegExp; story: ProductStory }> = [
         hi: "इसे केवल दही और दूध के लिए रखें",
       },
       details: [
-        { label: "Material", value: "Khurja river clay, unglazed" },
+        { label: "Material", value: "River clay, unglazed" },
         { label: "Made for", value: "Setting curd, chilled desserts, serving" },
       ],
     },
@@ -259,7 +259,7 @@ const STORIES: Array<{ match: RegExp; story: ProductStory }> = [
       tags: ["Cool water", "No electricity"],
       uses: [],
       details: [
-        { label: "Material", value: "Khurja river clay, unglazed" },
+        { label: "Material", value: "River clay, unglazed" },
         { label: "In the box", value: "The cooler with its clay lid and a fitted tap" },
       ],
     },
@@ -272,7 +272,7 @@ const STORIES: Array<{ match: RegExp; story: ProductStory }> = [
       benefitsHindi: "मिट्टी की सुराही के फ़ायदे",
       tags: ["Cool water", "Table"],
       uses: [],
-      details: [{ label: "Material", value: "Khurja river clay, unglazed" }],
+      details: [{ label: "Material", value: "River clay, unglazed" }],
     },
   },
   {
@@ -283,7 +283,7 @@ const STORIES: Array<{ match: RegExp; story: ProductStory }> = [
       benefitsHindi: "मिट्टी की बोतल के फ़ायदे",
       tags: ["Cool water", "Desk & bedside"],
       uses: [],
-      details: [{ label: "Material", value: "Khurja river clay, unglazed" }],
+      details: [{ label: "Material", value: "River clay, unglazed" }],
     },
   },
   {
@@ -294,7 +294,7 @@ const STORIES: Array<{ match: RegExp; story: ProductStory }> = [
       benefitsHindi: "मिट्टी के जग के फ़ायदे",
       tags: ["Cool water", "Table"],
       uses: [],
-      details: [{ label: "Material", value: "Khurja river clay, unglazed" }],
+      details: [{ label: "Material", value: "River clay, unglazed" }],
     },
   },
   {
@@ -305,7 +305,7 @@ const STORIES: Array<{ match: RegExp; story: ProductStory }> = [
       benefitsHindi: "मिट्टी के कुल्हड़ के फ़ायदे",
       tags: ["Chai", "Lassi", "Coffee"],
       uses: [],
-      details: [{ label: "Material", value: "Khurja river clay, unglazed" }],
+      details: [{ label: "Material", value: "River clay, unglazed" }],
     },
   },
 ];
@@ -377,7 +377,7 @@ export const COOK_BENEFITS: Benefit[] = [
   {
     icon: "hand",
     title: "Made by hand",
-    body: "Thrown on the wheel by a potter family in Khurja. No two pieces are exactly alike.",
+    body: "Thrown on the wheel by a family of potters. No two pieces are exactly alike.",
   },
 ];
 
@@ -413,7 +413,7 @@ export const WATER_BENEFITS: Benefit[] = [
     icon: "shield",
     hindi: "शुद्ध, रसायन-मुक्त",
     title: "No glaze, no plastic",
-    body: "Raw Khurja clay with nothing painted on. Lab-tested and lead-free, and the soil report is on our site.",
+    body: "Raw river clay with nothing painted on. Lab-tested and lead-free, and the soil report is on our site.",
   },
   {
     icon: "leaf",
@@ -455,7 +455,7 @@ export const TEA_BENEFITS: Benefit[] = [
     icon: "shield",
     hindi: "शुद्ध, रसायन-मुक्त",
     title: "No glaze, no wax",
-    body: "Unlike paper cups, nothing lines the inside. Lab-tested, lead-free Khurja clay.",
+    body: "Unlike paper cups, nothing lines the inside. Lab-tested, lead-free river clay.",
   },
   {
     icon: "recycle",

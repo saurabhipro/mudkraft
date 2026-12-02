@@ -19,6 +19,7 @@ import benefitNutrients from "@/assets/benefit-nutrients.jpg";
 import { formatPaise } from "@/lib/money";
 import {
   groupFamilies,
+  entryVariant,
   type ImageBox,
   type ProductFamily,
   type ProductView,
@@ -320,7 +321,7 @@ export function HomePage({
               Seven generations, <em className="font-light text-gold">one wheel.</em>
             </h2>
             <p className="mk-reveal mt-8 max-w-md text-base md:text-lg leading-relaxed text-cream/72">
-              We work with a single family of potters in Khurja, whose ancestors have thrown pots on
+              We work with a single family of potters whose ancestors have thrown pots on
               the same wheel for over 180 years. No moulds. No machines. Only clay, water, fire, and
               time.
             </p>
@@ -516,7 +517,7 @@ export function HomePage({
               <em className="font-light text-clay">one wheel.</em>
             </h2>
             <p className="mk-reveal mt-8 max-w-xl font-display text-[clamp(1.4rem,2.2vw,1.75rem)] leading-[1.35] text-earth">
-              We work with a single family of potters in Khurja, who have thrown clay on one wheel
+              We work with a single family of potters who have thrown clay on one wheel
               for over 180 years.
             </p>
             <p className="mt-6 max-w-xl text-[17px] leading-relaxed text-muted-foreground">
@@ -610,7 +611,7 @@ export function HomePage({
             stillness, of ritual, of a slower way to hold what matters.&rdquo;
           </p>
           <p className="mt-10 text-[11px] tracking-[0.24em] uppercase text-muted-foreground">
-            Handmade in Khurja, India · A slow craft studio from the banks of the Ganges
+            Handmade in India · A slow craft studio from the banks of the Ganges
           </p>
         </div>
       </section>
@@ -801,9 +802,8 @@ export function HomePage({
  * Sizes, measurements and what it is made for live on the product page.
  */
 export function FamilyCard({ family }: { family: ProductFamily }) {
-  // Open on the largest size that is in stock, the one the catalogue and photos lead with.
-  const sizes = [...family.sizes].reverse();
-  const p = sizes.find((size) => size.stockQty > 0) ?? sizes[0];
+  // Open on the cheapest size in stock, so the "from" price is the one the shopper lands on.
+  const p = entryVariant(family);
   const soldOut = family.sizes.every((size) => size.stockQty <= 0);
   const few = !soldOut && p.stockQty <= 5;
   const href = `/shop/${p.slug}`;
@@ -811,7 +811,7 @@ export function FamilyCard({ family }: { family: ProductFamily }) {
   // One price when every size costs the same; otherwise the cheapest, as "from".
   const prices = family.sizes.map((size) => size.pricePaise);
   const onePrice = prices.every((price) => price === prices[0]);
-  const category = p.category ? `${p.category} · Khurja` : "Khurja clay";
+  const category = p.category ? `${p.category} · River clay` : "River clay";
 
   // A Jharokha window: the whole card is an arch, traced inside by a gold keyline.
   return (
@@ -828,7 +828,7 @@ export function FamilyCard({ family }: { family: ProductFamily }) {
             <ClayPlinth product={p} />
           </Link>
           {p.discountPct > 0 && !soldOut && (
-            <span className="mk-tag pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 whitespace-nowrap px-3 py-1.5 text-[11px]">
+            <span className="mk-off pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 whitespace-nowrap px-3.5 py-2 text-[15px]">
               {p.discountPct}% off
             </span>
           )}
@@ -865,7 +865,11 @@ export function FamilyCard({ family }: { family: ProductFamily }) {
           <span className="flex items-baseline gap-2 font-display text-earth">
             {onePrice ? (
               <>
-                {p.compareAt && <s className="text-sm text-gold-deep">{p.compareAt}</s>}
+                {p.compareAt && (
+                  <s className="font-sans text-base font-semibold text-muted-foreground decoration-2 decoration-clay/70 [font-variant-numeric:lining-nums]">
+                    {p.compareAt}
+                  </s>
+                )}
                 <span className="text-[1.6rem]">{p.price}</span>
               </>
             ) : (

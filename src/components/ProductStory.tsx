@@ -337,7 +337,7 @@ function BenefitSheet({
               <PieceImage
                 p={p}
                 src={photo}
-                alt={`${p.name} ${p.sizeLabel} – unglazed clay, handmade in Khurja`.replace(
+                alt={`${p.name} ${p.sizeLabel} – unglazed clay, handmade`.replace(
                   /\s+/g,
                   " ",
                 )}
